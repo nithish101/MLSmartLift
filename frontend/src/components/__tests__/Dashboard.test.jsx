@@ -24,6 +24,25 @@ describe('Dashboard', () => {
         expect(screen.getByLabelText(`Volume score ${bench.volume.current_score} of 100`)).toBeInTheDocument();
     });
 
+    it('shows a dip that rounds to zero as +0, not a red -0', async () => {
+        const point = (date, estimated_1rm) => ({ date, estimated_1rm, weight: 150, reps: 8, rir: 2, exercise: 'bench_press' });
+        const fetchSpy = mockApi();
+        const demo = fetchSpy.getMockImplementation();
+        fetchSpy.mockImplementation(async (input, init) => {
+            if (String(input).endsWith('/progress/bench_press')) {
+                return new Response(JSON.stringify([point('2026-10-01', 200), point('2026-10-03', 199.7)]), {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' },
+                });
+            }
+            return demo(input, init);
+        });
+        render(<WithLift page={Dashboard} />);
+        await screen.findByText('Estimated 1RM');
+
+        expect(statValue('Change').getByText('+0')).toBeInTheDocument();
+    });
+
     it('loads the selected lift', async () => {
         const fetchSpy = mockApi();
         const { user } = render(<WithLift page={Dashboard} />);
