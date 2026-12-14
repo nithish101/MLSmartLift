@@ -87,7 +87,7 @@ known-first-party = ["app", "loadtest", "tests"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-packages = ["app", "loadtest"]
+packages = ["app", "loadtest", "scripts"]
 plugins = ["pydantic.mypy"]
 warn_unused_ignores = true
 

@@ -1,81 +1,75 @@
 """
-Build src/demo/demoData.json: the API responses for the backend's seed data.
+Build frontend/src/demo/demoData.json: the API responses for the backend's seed data.
 
 The frontend tests and the screenshot/demo recorder serve these responses in
 place of the API, so they need no Postgres, Redis or MLflow. Rather than
 hand-writing numbers, this script runs the backend's own code: the seed
 workouts from app.seed, a model trained by app.ml.train on the synthetic
 dataset, and the same feature, 1RM, volume, recommendation and alert logic
-the endpoints use.
+the endpoints use. It also records recovery estimates for a few sample
+workouts, which the frontend tests use to check the mock API's copy of the
+recovery formula against this one.
 
-Run from backend/ so `app` is importable:
-
-    cd backend && uv run python ../frontend/scripts/make_demo_data.py
+    cd backend && uv run python -m scripts.make_demo_data
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from app.features import (
     ModelInput,
     SessionSummary,
     calculate_volume_score,
     compute_context,
+    interpret_volume_score,
     to_frame,
 )
 from app.ml import predictor
 from app.ml.generate_data import generate_dataset
 from app.ml.train import train
-from app.seed import DEMO_BODYWEIGHT, DEMO_WORKOUTS
+from app.seed import DEMO_BODYWEIGHT, DEMO_WORKOUTS, seed_sets
 
 # Fixed so the generated file (and the screenshots made from it) are reproducible.
 NOW = datetime(2026, 10, 9, 18, 0, tzinfo=UTC)
-OUT = Path(__file__).resolve().parent.parent / "src" / "demo" / "demoData.json"
+OUT = Path(__file__).resolve().parents[2] / "frontend" / "src" / "demo" / "demoData.json"
+
+# (exercise, RIR of each set) for the recovery cross-check: the usual case,
+# both clamps, failure sets, and a single easy set.
+RECOVERY_CASES: list[tuple[str, list[int]]] = [
+    ("squat", [2, 2]),
+    ("bench_press", [3, 3, 4, 4]),
+    ("deadlift", [-1, -1, 0, 0, 0, 1, 1, 1]),
+    ("bench_press", [4]),
+    ("squat", [-1] * 20),
+]
 
 
 class Model:
     """Adapts the scikit-learn pipeline to the RepModel protocol."""
 
-    def __init__(self, pipeline):
+    def __init__(self, pipeline: Any) -> None:
         self.pipeline = pipeline
 
-    def predict(self, inputs):
+    def predict(self, inputs: Sequence[ModelInput]) -> list[float]:
         return [float(v) for v in self.pipeline.predict(to_frame(inputs))]
 
 
-def seed_sets(reps: int, rir: int) -> list[dict]:
-    # Same fatigue pattern as app.seed: later sets lose a rep and gain RIR every two sets.
-    return [
-        {"set_number": n, "reps": max(1, reps - (n - 1) // 2), "rir": min(4, rir + (n - 1) // 2)}
-        for n in range(1, 5)
-    ]
-
-
-def volume_interpretation(score: int) -> str:
-    # Copied from the /volume-score endpoint in app.main.
-    if score < 30:
-        return "Low volume — likely undertraining. Consider adding sets or sessions."
-    if score < 60:
-        return "Moderate volume — productive training load. Keep it up!"
-    if score < 80:
-        return "High volume — effective but watch for fatigue accumulation."
-    return "Very high volume — potential overreaching. Consider reducing intensity."
-
-
-def build_exercise(model: Model, exercise: str) -> dict:
-    sessions = []
+def build_exercise(model: Model, exercise: str) -> dict[str, Any]:
+    sessions: list[dict[str, Any]] = []
     for weight, reps, rir, days_ago in DEMO_WORKOUTS[exercise]:
         performed_at = NOW - timedelta(days=days_ago)
-        sets = [{**s, "weight": weight} for s in seed_sets(reps, rir)]
+        sets = [{"set_number": n, "reps": r, "rir": i, "weight": weight} for n, r, i in seed_sets(reps, rir)]
         sessions.append({"performed_at": performed_at, "weight": weight, "reps": reps, "rir": rir, "sets": sets})
 
     # /progress: best estimated 1RM per day.
-    progress = []
+    progress: list[dict[str, Any]] = []
     for s in sessions:
-        best = None
+        best: dict[str, Any] | None = None
         for st in s["sets"]:
             e1rm = predictor.estimate_1rm(st["weight"], st["reps"], st["rir"])
             if best is None or e1rm > best["estimated_1rm"]:
@@ -87,6 +81,7 @@ def build_exercise(model: Model, exercise: str) -> dict:
                     "rir": st["rir"],
                     "exercise": exercise,
                 }
+        assert best is not None
         progress.append(best)
 
     # /volume-score
@@ -98,10 +93,10 @@ def build_exercise(model: Model, exercise: str) -> dict:
     weekly = [
         {"week": week, "score": calculate_volume_score(rirs, 3, exercise)} for week, rirs in sorted(weeks.items())
     ]
-    volume = {"current_score": current, "interpretation": volume_interpretation(current), "weekly_scores": weekly[-8:]}
+    volume = {"current_score": current, "interpretation": interpret_volume_score(current), "weekly_scores": weekly[-8:]}
 
     # /predicted-vs-actual: app.seed predicts each session's top set without history features.
-    pva = []
+    pva: list[dict[str, Any]] = []
     for s in sessions:
         features = ModelInput(exercise=exercise, weight=s["weight"], rir=s["rir"], bodyweight=DEMO_BODYWEIGHT)
         pva.append(
@@ -125,6 +120,7 @@ def build_exercise(model: Model, exercise: str) -> dict:
         for s in sessions
     ]
     context = compute_context(history, exercise)
+    assert context is not None, "every seeded exercise has sessions"
     recommendation = predictor.recommend_next_session(model, exercise, DEMO_BODYWEIGHT, context)
     alerts = predictor.generate_alerts(
         [h.top_weight for h in history], [h.top_rir for h in history], context.volume_score
@@ -142,14 +138,19 @@ def build_exercise(model: Model, exercise: str) -> dict:
 def main() -> None:
     result = train(generate_dataset())
     model = Model(result.pipeline)
+    metrics = {k: round(v, 3) for k, v in result.metrics.items()}
     data = {
         "generatedFrom": "backend app.seed demo workouts and a model trained by app.ml.train",
-        "metrics": {k: round(v, 3) for k, v in result.metrics.items()},
+        "metrics": metrics,
         "exercises": {exercise: build_exercise(model, exercise) for exercise in DEMO_WORKOUTS},
+        "recoveryCases": [
+            {"exercise": exercise, "rirs": rirs, "expected": predictor.estimate_recovery_time(rirs, exercise)}
+            for exercise, rirs in RECOVERY_CASES
+        ],
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, indent=2) + "\n")
-    print(f"wrote {OUT} (model MAE {data['metrics']['mae']} reps)")
+    print(f"wrote {OUT} (model MAE {metrics['mae']} reps)")
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ from app.cache import Cache
 from app.config import Settings, get_settings
 from app.db import Prediction, Workout, WorkoutSet, make_engine, make_session_factory
 from app.drift import latest_results
-from app.features import Exercise, ModelInput, calculate_volume_score
+from app.features import Exercise, ModelInput, calculate_volume_score, interpret_volume_score
 from app.inference import Inference
 from app.inference_log import InferenceLogger
 from app.ml import predictor
@@ -301,15 +301,6 @@ def register_routes(app: FastAPI) -> None:
         recent_rirs = [s.rir for w in workouts[-5:] for s in w.sets][-20:]
         current = calculate_volume_score(recent_rirs, frequency=3, exercise=exercise)
 
-        if current < 30:
-            interp = "Low volume — likely undertraining. Consider adding sets or sessions."
-        elif current < 60:
-            interp = "Moderate volume — productive training load. Keep it up!"
-        elif current < 80:
-            interp = "High volume — effective but watch for fatigue accumulation."
-        else:
-            interp = "Very high volume — potential overreaching. Consider reducing intensity."
-
         weeks: dict[str, list[int]] = {}
         for w in workouts:
             weeks.setdefault(w.created_at.strftime("%Y-W%U"), []).extend(s.rir for s in w.sets)
@@ -317,7 +308,9 @@ def register_routes(app: FastAPI) -> None:
             WeeklyScore(week=week, score=calculate_volume_score(rirs, 3, exercise))
             for week, rirs in sorted(weeks.items())
         ]
-        return VolumeScoreResponse(current_score=current, interpretation=interp, weekly_scores=weekly[-8:])
+        return VolumeScoreResponse(
+            current_score=current, interpretation=interpret_volume_score(current), weekly_scores=weekly[-8:]
+        )
 
     @app.get("/predicted-vs-actual/{exercise}", response_model=list[PredictedVsActual])
     def get_predicted_vs_actual(exercise: Exercise, db: DB) -> list[PredictedVsActual]:

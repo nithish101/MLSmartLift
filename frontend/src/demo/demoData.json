@@ -472,5 +472,87 @@
       },
       "alerts": []
     }
-  }
+  },
+  "recoveryCases": [
+    {
+      "exercise": "squat",
+      "rirs": [
+        2,
+        2
+      ],
+      "expected": {
+        "recovery_hours": 52.8,
+        "recovery_estimate": "2 days 4 hours"
+      }
+    },
+    {
+      "exercise": "bench_press",
+      "rirs": [
+        3,
+        3,
+        4,
+        4
+      ],
+      "expected": {
+        "recovery_hours": 40.8,
+        "recovery_estimate": "1 day 16 hours"
+      }
+    },
+    {
+      "exercise": "deadlift",
+      "rirs": [
+        -1,
+        -1,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1
+      ],
+      "expected": {
+        "recovery_hours": 72.0,
+        "recovery_estimate": "3 days"
+      }
+    },
+    {
+      "exercise": "bench_press",
+      "rirs": [
+        4
+      ],
+      "expected": {
+        "recovery_hours": 36.8,
+        "recovery_estimate": "1 day 12 hours"
+      }
+    },
+    {
+      "exercise": "squat",
+      "rirs": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "expected": {
+        "recovery_hours": 72.0,
+        "recovery_estimate": "3 days"
+      }
+    }
+  ]
 }
