@@ -13,7 +13,7 @@ import App from './App.jsx';
 createRoot(document.getElementById('root')).render(
     <StrictMode>
         <MantineProvider theme={theme} defaultColorScheme="dark">
-            <Notifications position="top-center" />
+            <Notifications position="top-right" />
             <App />
         </MantineProvider>
     </StrictMode>,
