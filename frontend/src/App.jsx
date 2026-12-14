@@ -23,11 +23,11 @@ import {
     IconSun,
 } from '@tabler/icons-react';
 import WorkoutLogger from './components/WorkoutLogger';
+import { useSelectedExercise } from './hooks/useSelectedExercise';
 import { useWorkoutDraft } from './hooks/useWorkoutDraft';
 import Dashboard from './components/Dashboard';
 import Recommendation from './components/Recommendation';
 import ModelExplainer from './components/ModelExplainer';
-import { DEFAULT_EXERCISE } from './exercises';
 import classes from './App.module.css';
 
 const TABS = [
@@ -63,7 +63,7 @@ export default function App() {
     const [activeTab, setActiveTab] = useState('dashboard');
     // One lift for the whole app, so logging squats and then opening the
     // AI Coach shows the squat recommendation.
-    const [exercise, setExercise] = useState(DEFAULT_EXERCISE);
+    const [exercise, setExercise] = useSelectedExercise();
     // Kept here, not in the Log page, so unsaved sets survive switching tabs.
     const draft = useWorkoutDraft();
     const [explainerOpen, explainer] = useDisclosure(false);
