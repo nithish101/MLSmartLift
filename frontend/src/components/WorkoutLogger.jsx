@@ -1,31 +1,47 @@
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
+import {
+    ActionIcon,
+    Alert,
+    Badge,
+    Button,
+    Group,
+    NumberInput,
+    Paper,
+    Select,
+    SimpleGrid,
+    Stack,
+    Table,
+    Text,
+    Title,
+    VisuallyHidden,
+} from '@mantine/core';
+import { IconAlertCircle, IconClockHour4, IconPlus, IconTrash } from '@tabler/icons-react';
 import { api } from '../api';
+import { formatLbs } from '../lib/format';
+import {
+    DEFAULT_BODYWEIGHT,
+    RIR_OPTIONS,
+    emptySets,
+    isComplete,
+    nextSet,
+    sessionVolume,
+    toWorkoutPayload,
+} from '../lib/sets';
 import ExercisePicker from './ExercisePicker';
-
-const RIR_OPTIONS = [
-    { value: -1, label: 'Failure' },
-    { value: 0, label: '0' },
-    { value: 1, label: '1' },
-    { value: 2, label: '2' },
-    { value: 3, label: '3' },
-    { value: 4, label: '4' },
-];
-
-const DEFAULT_SET_COUNT = 4;
-
-const emptySet = () => ({ weight: '', reps: '', rir: 2 });
-const emptySets = () => Array.from({ length: DEFAULT_SET_COUNT }, emptySet);
-const isComplete = (s) => s.weight && s.reps;
+import PageHeader from './PageHeader';
 
 export default function WorkoutLogger({ onWorkoutLogged }) {
     const [exercise, setExercise] = useState('bench_press');
-    const [bodyweight, setBodyweight] = useState('180');
+    const [bodyweight, setBodyweight] = useState(DEFAULT_BODYWEIGHT);
     const [sets, setSets] = useState(emptySets);
     const [submitting, setSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState(false);
     const [lastRecovery, setLastRecovery] = useState(null);
 
-    const addSet = () => setSets((prev) => [...prev, emptySet()]);
+    const completeCount = sets.filter(isComplete).length;
+    const volume = sessionVolume(sets);
+
+    const addSet = () => setSets((prev) => [...prev, nextSet(prev)]);
 
     const removeSet = (index) =>
         setSets((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)));
@@ -33,24 +49,14 @@ export default function WorkoutLogger({ onWorkoutLogged }) {
     const updateSet = (index, field, value) =>
         setSets((prev) => prev.map((s, i) => (i === index ? { ...s, [field]: value } : s)));
 
-    const handleSubmit = useCallback(async (event) => {
+    const handleSubmit = async (event) => {
         event.preventDefault();
-        const validSets = sets.filter(isComplete);
-        if (!validSets.length) return;
+        if (completeCount === 0) return;
 
         setSubmitting(true);
         setSubmitError(false);
         try {
-            const result = await api.createWorkout({
-                exercise,
-                bodyweight: parseFloat(bodyweight) || 180,
-                sets: validSets.map((s) => ({
-                    weight: parseFloat(s.weight),
-                    reps: parseInt(s.reps, 10),
-                    rir: parseInt(s.rir, 10),
-                })),
-            });
-
+            const result = await api.createWorkout(toWorkoutPayload(exercise, bodyweight, sets));
             setLastRecovery(result.recovery);
             setSets(emptySets());
             onWorkoutLogged?.(result);
@@ -60,125 +66,172 @@ export default function WorkoutLogger({ onWorkoutLogged }) {
         } finally {
             setSubmitting(false);
         }
-    }, [exercise, bodyweight, sets, onWorkoutLogged]);
+    };
 
     return (
-        <form className="page page--narrow" onSubmit={handleSubmit}>
-            <div className="page-head">
-                <h1 className="page-title">Log Workout</h1>
-                <ExercisePicker value={exercise} onChange={setExercise} labelKey="label" />
-            </div>
-
-            <div className="field">
-                <label className="label" htmlFor="bodyweight">Bodyweight (lbs)</label>
-                <input
-                    id="bodyweight"
-                    type="number"
-                    inputMode="decimal"
-                    className="input input--num"
-                    value={bodyweight}
-                    onChange={(e) => setBodyweight(e.target.value)}
-                    placeholder="180"
+        <form onSubmit={handleSubmit}>
+            <Stack gap="lg" maw={760} mx="auto">
+                <PageHeader
+                    title="Log workout"
+                    description="Enter your working sets. RIR is how many more reps you could have done."
                 />
-            </div>
 
-            <section className="panel">
-                <header className="panel-head">
-                    <h2 className="panel-title">Sets</h2>
-                    <button type="button" className="btn btn--quiet btn--sm" onClick={addSet}>
-                        Add set
-                    </button>
-                </header>
+                <Paper p="lg">
+                    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                        <Stack gap={6}>
+                            <Text size="sm" fw={500}>
+                                Exercise
+                            </Text>
+                            <ExercisePicker
+                                value={exercise}
+                                onChange={setExercise}
+                                labelKey="label"
+                                fullWidth
+                            />
+                        </Stack>
+                        <NumberInput
+                            label="Bodyweight"
+                            suffix=" lbs"
+                            min={50}
+                            max={700}
+                            clampBehavior="blur"
+                            allowNegative={false}
+                            value={bodyweight}
+                            onChange={setBodyweight}
+                        />
+                    </SimpleGrid>
+                </Paper>
 
-                <div className="set-grid" role="table" aria-label="Sets">
-                    <div className="set-row set-row--head" role="row">
-                        <span role="columnheader" className="label">Set</span>
-                        <span role="columnheader" className="label">Weight</span>
-                        <span role="columnheader" className="label">Reps</span>
-                        <span role="columnheader" className="label">RIR</span>
-                        <span role="columnheader"><span className="visually-hidden">Remove</span></span>
-                    </div>
+                <Paper p="lg">
+                    <Group justify="space-between" mb="md">
+                        <Group gap="xs">
+                            <Title order={4}>Sets</Title>
+                            <Badge variant="light" color={completeCount ? 'teal' : 'gray'}>
+                                {completeCount} of {sets.length} complete
+                            </Badge>
+                        </Group>
+                        <Button variant="light" size="xs" leftSection={<IconPlus size={14} />} onClick={addSet}>
+                            Add set
+                        </Button>
+                    </Group>
 
-                    {sets.map((set, idx) => {
-                        const n = idx + 1;
-                        return (
-                            // Sets have no stable id; index keys are fine since rows are only appended or removed.
-                            <div className="set-row" role="row" key={idx}>
-                                <span role="cell" className="set-number num">{n}</span>
-                                <span role="cell">
-                                    <input
-                                        type="number"
-                                        inputMode="decimal"
-                                        className="input input--num"
-                                        placeholder="135"
-                                        aria-label={`Set ${n} weight`}
-                                        value={set.weight}
-                                        onChange={(e) => updateSet(idx, 'weight', e.target.value)}
-                                    />
-                                </span>
-                                <span role="cell">
-                                    <input
-                                        type="number"
-                                        inputMode="numeric"
-                                        className="input input--num"
-                                        placeholder="8"
-                                        aria-label={`Set ${n} reps`}
-                                        value={set.reps}
-                                        onChange={(e) => updateSet(idx, 'reps', e.target.value)}
-                                    />
-                                </span>
-                                <span role="cell">
-                                    <select
-                                        className="input input--num"
-                                        aria-label={`Set ${n} reps in reserve`}
-                                        value={set.rir}
-                                        onChange={(e) => updateSet(idx, 'rir', parseInt(e.target.value, 10))}
-                                    >
-                                        {RIR_OPTIONS.map((r) => (
-                                            <option key={r.value} value={r.value}>{r.label}</option>
-                                        ))}
-                                    </select>
-                                </span>
-                                <span role="cell">
-                                    <button
-                                        type="button"
-                                        className="btn btn--icon"
-                                        aria-label={`Remove set ${n}`}
-                                        onClick={() => removeSet(idx)}
-                                        disabled={sets.length <= 1}
-                                    >
-                                        ×
-                                    </button>
-                                </span>
-                            </div>
-                        );
-                    })}
-                </div>
-            </section>
+                    <Table verticalSpacing={6} horizontalSpacing={6} withRowBorders={false} aria-label="Sets">
+                        <Table.Thead>
+                            <Table.Tr>
+                                <Table.Th w={40}>Set</Table.Th>
+                                <Table.Th>Weight (lbs)</Table.Th>
+                                <Table.Th>Reps</Table.Th>
+                                <Table.Th>RIR</Table.Th>
+                                <Table.Th w={40}>
+                                    <VisuallyHidden>Remove</VisuallyHidden>
+                                </Table.Th>
+                            </Table.Tr>
+                        </Table.Thead>
+                        <Table.Tbody>
+                            {sets.map((set, idx) => {
+                                const n = idx + 1;
+                                return (
+                                    // Sets have no stable id; index keys are fine since rows are only appended or removed.
+                                    <Table.Tr key={idx}>
+                                        <Table.Td>
+                                            <Text fw={600} c="dimmed" className="tabular">
+                                                {n}
+                                            </Text>
+                                        </Table.Td>
+                                        <Table.Td>
+                                            <NumberInput
+                                                hideControls
+                                                inputMode="decimal"
+                                                placeholder="135"
+                                                min={0}
+                                                max={1500}
+                                                clampBehavior="blur"
+                                                allowNegative={false}
+                                                aria-label={`Set ${n} weight`}
+                                                value={set.weight}
+                                                onChange={(v) => updateSet(idx, 'weight', v)}
+                                            />
+                                        </Table.Td>
+                                        <Table.Td>
+                                            <NumberInput
+                                                hideControls
+                                                inputMode="numeric"
+                                                placeholder="8"
+                                                min={1}
+                                                max={30}
+                                                clampBehavior="blur"
+                                                allowDecimal={false}
+                                                allowNegative={false}
+                                                aria-label={`Set ${n} reps`}
+                                                value={set.reps}
+                                                onChange={(v) => updateSet(idx, 'reps', v)}
+                                            />
+                                        </Table.Td>
+                                        <Table.Td>
+                                            <Select
+                                                data={RIR_OPTIONS}
+                                                allowDeselect={false}
+                                                comboboxProps={{ withinPortal: true }}
+                                                aria-label={`Set ${n} reps in reserve`}
+                                                value={set.rir}
+                                                onChange={(v) => updateSet(idx, 'rir', v)}
+                                            />
+                                        </Table.Td>
+                                        <Table.Td>
+                                            <ActionIcon
+                                                variant="subtle"
+                                                color="gray"
+                                                aria-label={`Remove set ${n}`}
+                                                onClick={() => removeSet(idx)}
+                                                disabled={sets.length <= 1}
+                                            >
+                                                <IconTrash size={16} />
+                                            </ActionIcon>
+                                        </Table.Td>
+                                    </Table.Tr>
+                                );
+                            })}
+                        </Table.Tbody>
+                    </Table>
+                </Paper>
 
-            {lastRecovery && (
-                <div className="notice">
-                    <span className="label">Recovery</span>
-                    <span>
-                        <span className="num notice-value">{lastRecovery.recovery_estimate}</span>
-                        <span className="notice-text">estimated before your next session</span>
-                    </span>
-                </div>
-            )}
+                {lastRecovery && (
+                    <Alert
+                        variant="light"
+                        color="teal"
+                        radius="lg"
+                        icon={<IconClockHour4 size={20} />}
+                        title={`Recovery: about ${lastRecovery.recovery_estimate}`}
+                    >
+                        Estimated rest before your next session of this lift.
+                    </Alert>
+                )}
 
-            {submitError && (
-                <p className="status status--error" role="alert">
-                    The workout wasn&apos;t saved. Check the API and try again.
-                </p>
-            )}
+                {submitError && (
+                    <Alert
+                        variant="light"
+                        color="red"
+                        radius="lg"
+                        role="alert"
+                        icon={<IconAlertCircle size={20} />}
+                        title="The workout wasn't saved"
+                    >
+                        Check that the API is running and try again.
+                    </Alert>
+                )}
 
-            <button
-                type="submit"
-                className="btn btn--primary btn--block"
-                disabled={submitting || !sets.some(isComplete)}
-            >
-                {submitting ? 'Logging…' : 'Log workout'}
-            </button>
+                <Group justify="space-between" align="center">
+                    <Text size="sm" c="dimmed">
+                        Session volume{' '}
+                        <Text span fw={700} c="var(--mantine-color-text)" className="tabular">
+                            {formatLbs(volume)}
+                        </Text>
+                    </Text>
+                    <Button type="submit" size="md" loading={submitting} disabled={completeCount === 0}>
+                        Log workout
+                    </Button>
+                </Group>
+            </Stack>
         </form>
     );
 }
