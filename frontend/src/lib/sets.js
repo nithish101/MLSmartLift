@@ -51,6 +51,8 @@ export function isTouched(set) {
 
 function weightError(weight) {
     if (isBlank(weight)) return 'Required';
+    // NaN would slip past both range checks below.
+    if (!Number.isFinite(Number(weight))) return 'Enter a number';
     if (Number(weight) <= LIMITS.weight.min) return 'Above 0';
     if (Number(weight) > LIMITS.weight.max) return `Max ${LIMITS.weight.max}`;
     return undefined;

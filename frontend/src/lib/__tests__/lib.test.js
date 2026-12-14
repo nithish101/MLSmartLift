@@ -150,6 +150,7 @@ describe('workoutErrors', () => {
         ['zero reps', { weight: 135, reps: 0 }, { reps: '1 to 30' }],
         ['fractional reps', { weight: 135, reps: 7.5 }, { reps: '1 to 30' }],
         ['zero weight', { weight: 0, reps: 8 }, { weight: 'Above 0' }],
+        ['weight that is not a number', { weight: 'abc', reps: 8 }, { weight: 'Enter a number' }],
     ])('flags %s', (_, values, expected) => {
         expect(workoutErrors(180, [ok, { ...values, rir: '2' }]).sets[1]).toEqual(expected);
     });

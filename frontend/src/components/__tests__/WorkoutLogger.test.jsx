@@ -243,6 +243,23 @@ describe('WorkoutLogger', () => {
         expect(alert).not.toHaveTextContent('try again');
     });
 
+    it('says a save is most likely done when its reply times out after the 201', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        // The status line arrives, then the body read times out.
+        const body = new ReadableStream({
+            start(controller) {
+                controller.error(new DOMException('Timed out', 'TimeoutError'));
+            },
+        });
+        vi.spyOn(window, 'fetch').mockResolvedValue(new Response(body, { status: 201 }));
+        const { user } = render(<WithLift page={WorkoutLogger} />);
+
+        await fillSet(user, 1, 135, 8);
+        await user.click(screen.getByRole('button', { name: 'Log workout' }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('most likely saved');
+    });
+
     it('treats a save as done even when the reply has no recovery estimate', async () => {
         vi.spyOn(window, 'fetch').mockResolvedValue(new Response('null', { status: 201 }));
         const { user } = render(<WithLift page={WorkoutLogger} />);
