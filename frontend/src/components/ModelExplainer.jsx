@@ -1,158 +1,137 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+    Code,
+    Divider,
+    Drawer,
+    Group,
+    List,
+    Paper,
+    Progress,
+    SimpleGrid,
+    Stack,
+    Text,
+    Title,
+} from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 
 const FEATURES = [
-    { name: 'Weight Lifted', pct: 35.7, desc: 'The primary load used in the exercise' },
-    { name: 'Bodyweight', pct: 32.7, desc: 'User bodyweight influences relative strength' },
-    { name: 'Progression', pct: 11.8, desc: 'Recent trend direction (improving / stalling)' },
-    { name: 'Exercise Type', pct: 10.2, desc: 'Bench press, squat, or deadlift' },
-    { name: 'Volume Score', pct: 5.4, desc: 'Weekly training stress accumulation' },
-    { name: 'RIR', pct: 1.5, desc: 'Reps in reserve — proximity to failure' },
-    { name: 'Sets', pct: 1.5, desc: 'Number of working sets per session' },
-    { name: 'Frequency', pct: 1.1, desc: 'Training sessions per week' },
+    { name: 'Weight lifted', pct: 35.7, desc: 'The load on the bar for the set' },
+    { name: 'Bodyweight', pct: 32.7, desc: 'Relative strength depends on how much you weigh' },
+    { name: 'Progression trend', pct: 11.8, desc: 'Slope of your top-set weight over the last five sessions' },
+    { name: 'Exercise type', pct: 10.2, desc: 'Bench press, squat or deadlift' },
+    { name: 'Volume score', pct: 5.4, desc: 'Training stress from your latest session' },
+    { name: 'Sets', pct: 1.5, desc: 'Average working sets per session' },
+    { name: 'RIR', pct: 1.5, desc: 'Reps in reserve: how close the set was to failure' },
+    { name: 'Frequency', pct: 1.1, desc: 'Sessions in the last week' },
 ];
 
 const MAX_PCT = Math.max(...FEATURES.map((f) => f.pct));
 
 const PERFORMANCE = [
-    { label: 'MAE (reps)', value: '1.15' },
+    { label: 'Mean absolute error', value: '1.15 reps' },
     { label: 'R² score', value: '0.38' },
     { label: 'Training samples', value: '5,559' },
-    { label: 'Trees (estimators)', value: '200' },
+    { label: 'Trees', value: '200' },
 ];
 
-export default function ModelExplainer({ isOpen, onClose }) {
-    const dialogRef = useRef(null);
-    const [expandedFeature, setExpandedFeature] = useState(null);
+function Section({ title, children }) {
+    return (
+        <Stack gap="xs">
+            <Title order={4}>{title}</Title>
+            {children}
+        </Stack>
+    );
+}
 
-    useEffect(() => {
-        const dialog = dialogRef.current;
-        if (isOpen && !dialog.open) dialog.showModal();
-        if (!isOpen && dialog.open) dialog.close();
-    }, [isOpen]);
-
-    // A click whose target is the <dialog> itself landed on the backdrop.
-    const handleClick = (e) => {
-        if (e.target === dialogRef.current) dialogRef.current.close();
-    };
+export default function ModelExplainer({ opened, onClose }) {
+    const isDesktop = useMediaQuery('(min-width: 48em)', true, { getInitialValueInEffect: false });
 
     return (
-        <dialog
-            ref={dialogRef}
-            className="sheet"
-            aria-labelledby="explainer-title"
+        <Drawer
+            opened={opened}
             onClose={onClose}
-            onClick={handleClick}
+            position={isDesktop ? 'right' : 'bottom'}
+            size={isDesktop ? 'lg' : '90%'}
+            title={<Text fw={700} size="lg">How SmartLift works</Text>}
+            padding="lg"
         >
-            <div className="sheet-body">
-                <header className="sheet-head">
-                    <h2 id="explainer-title" className="sheet-title">How SmartLift works</h2>
-                    <button type="button" className="btn btn--quiet btn--sm" onClick={() => dialogRef.current.close()}>
-                        Close
-                    </button>
-                </header>
+            <Stack gap="xl">
+                <Section title="The model">
+                    <Text size="sm">
+                        SmartLift uses a <strong>gradient boosting regressor</strong> trained on strength
+                        progression data. Given a weight and your recent training, it predicts how many reps
+                        you can do.
+                    </Text>
+                    <Text size="sm" c="dimmed">
+                        Gradient boosting builds decision trees one after another, each correcting the errors of
+                        the trees before it. It does well on tabular data like workout logs and still shows which
+                        inputs matter most.
+                    </Text>
+                </Section>
 
-                <section className="prose">
-                    <h3>The Model</h3>
-                    <p>
-                        SmartLift uses a <strong>Gradient Boosting Regression</strong> model trained on
-                        strength progression data. It learns patterns from thousands of training sessions
-                        to predict how many reps you can perform at a given weight.
-                    </p>
-                </section>
-
-                <section className="prose">
-                    <h3>Why Gradient Boosting?</h3>
-                    <p>
-                        Gradient Boosting excels at structured, tabular data — exactly what workout logs are.
-                        It builds an ensemble of decision trees sequentially, with each tree correcting errors
-                        from the previous ones. This gives us strong predictive accuracy while maintaining
-                        interpretable feature importance.
-                    </p>
-                </section>
-
-                <section className="prose">
-                    <h3>Feature Importance</h3>
-                    <p>These are the factors the model weighs when making predictions, ranked by importance:</p>
-                    <ul className="features">
-                        {FEATURES.map((f, i) => {
-                            const expanded = expandedFeature === i;
-                            return (
-                                <li key={f.name}>
-                                    <button
-                                        type="button"
-                                        className="feature"
-                                        aria-expanded={expanded}
-                                        onClick={() => setExpandedFeature(expanded ? null : i)}
-                                    >
-                                        <span className="feature-name">{f.name}</span>
-                                        <span className="feature-track" aria-hidden="true">
-                                            <span className="feature-bar" style={{ width: `${(f.pct / MAX_PCT) * 100}%` }} />
-                                        </span>
-                                        <span className="feature-pct num">{f.pct}%</span>
-                                    </button>
-                                    {expanded && <p className="feature-desc">{f.desc}</p>}
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </section>
-
-                <section className="prose">
-                    <h3>Prediction Pipeline</h3>
-                    <p>
-                        When you log a workout, the model takes your most recent performance data and predicts
-                        how many reps you&apos;ll achieve at various weights. The recommendation engine then:
-                    </p>
-                    <ul>
-                        <li>Predicts reps at your current working weight</li>
-                        <li>If predicted reps {'>'} 9 → increases weight by 5 lbs</li>
-                        <li>If predicted reps {'<'} 5 → decreases weight by 5 lbs</li>
-                        <li>Targets the 5–9 rep hypertrophy range</li>
-                        <li>Sets target RIR at 2 for productive training stimulus</li>
-                    </ul>
-                </section>
-
-                <section className="prose">
-                    <h3>1RM Estimation</h3>
-                    <p>
-                        Estimated one-rep max is calculated using the <strong>Epley formula</strong> with
-                        an RIR adjustment:
-                    </p>
-                    <pre className="formula">e1RM = weight × (1 + (reps + RIR) / 30)</pre>
-                </section>
-
-                <section className="prose">
-                    <h3>Volume Score (0–100)</h3>
-                    <p>The volume score measures weekly training stress. It&apos;s calculated from:</p>
-                    <ul>
-                        <li><strong>Set intensity:</strong> Lower RIR = higher stress per set</li>
-                        <li><strong>Training frequency:</strong> More sessions = higher volume</li>
-                        <li><strong>Muscle group:</strong> Compound lifts (squat, deadlift) generate more fatigue</li>
-                    </ul>
-                </section>
-
-                <section className="prose">
-                    <h3>Recovery Estimation</h3>
-                    <p>
-                        After each workout, SmartLift estimates the recovery time needed before your next
-                        session. This is based on the muscle group (legs need longer), session intensity
-                        (lower RIR = more recovery), and total set volume. All fatigue is designed to be
-                        fully recoverable before the next session — no deload weeks needed.
-                    </p>
-                </section>
-
-                <section className="prose">
-                    <h3>Model Performance</h3>
-                    <dl className="readout">
-                        {PERFORMANCE.map((m) => (
-                            <div key={m.label} className="readout-cell">
-                                <dt>{m.label}</dt>
-                                <dd><span className="num">{m.value}</span></dd>
+                <Section title="What the model looks at">
+                    <Stack gap="sm">
+                        {FEATURES.map((f) => (
+                            <div key={f.name}>
+                                <Group justify="space-between" gap="xs" mb={4}>
+                                    <Text size="sm" fw={500}>{f.name}</Text>
+                                    <Text size="sm" fw={600} className="tabular">{f.pct}%</Text>
+                                </Group>
+                                <Progress
+                                    value={(f.pct / MAX_PCT) * 100}
+                                    size="sm"
+                                    aria-label={`${f.name}: ${f.pct}% of feature importance`}
+                                />
+                                <Text size="xs" c="dimmed" mt={4}>{f.desc}</Text>
                             </div>
                         ))}
-                    </dl>
-                </section>
-            </div>
-        </dialog>
+                    </Stack>
+                </Section>
+
+                <Divider />
+
+                <Section title="From prediction to recommendation">
+                    <List size="sm" spacing={4}>
+                        <List.Item>Predict reps at your current working weight.</List.Item>
+                        <List.Item>More than 9 predicted reps: add 5 lbs.</List.Item>
+                        <List.Item>Fewer than 5 predicted reps: take off 5 lbs.</List.Item>
+                        <List.Item>Otherwise keep the weight, aiming for 5 to 9 reps with 2 in reserve.</List.Item>
+                    </List>
+                </Section>
+
+                <Section title="Estimated 1RM">
+                    <Text size="sm">
+                        One-rep max uses the <strong>Epley formula</strong>, counting reps in reserve as reps you
+                        could have done:
+                    </Text>
+                    <Code block>e1RM = weight × (1 + (reps + RIR) / 30)</Code>
+                </Section>
+
+                <Section title="Volume score (0 to 100)">
+                    <Text size="sm">
+                        Weekly training stress. Sets closer to failure count for more, and squats and deadlifts
+                        count for more than bench press because they take longer to recover from.
+                    </Text>
+                </Section>
+
+                <Section title="Recovery estimate">
+                    <Text size="sm">
+                        After each workout SmartLift estimates how long to rest, from the muscle group, how hard
+                        the sets were and how many you did. It ranges from one to three days.
+                    </Text>
+                </Section>
+
+                <Section title="Model performance">
+                    <SimpleGrid cols={2} spacing="sm">
+                        {PERFORMANCE.map((m) => (
+                            <Paper key={m.label} p="sm" radius="md">
+                                <Text size="xs" c="dimmed" tt="uppercase" fw={600}>{m.label}</Text>
+                                <Text fw={700} size="lg" className="tabular">{m.value}</Text>
+                            </Paper>
+                        ))}
+                    </SimpleGrid>
+                    <Text size="xs" c="dimmed">Measured on a held-out 20% of the training data.</Text>
+                </Section>
+            </Stack>
+        </Drawer>
     );
 }
