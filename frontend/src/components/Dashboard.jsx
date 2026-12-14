@@ -126,13 +126,16 @@ function DashboardBody({ progress, volume, onLogWorkout }) {
                             data={chartData}
                             dataKey="day"
                             series={[{ name: 'estimated_1rm', label: 'Est. 1RM', color: 'signal.5' }]}
-                            curveType="monotone"
+                            curveType="linear"
                             strokeWidth={2.5}
-                            gridAxis="y"
+                            gridAxis="x"
                             tickLine="none"
-                            unit=" lbs"
-                            valueFormatter={(v) => v.toFixed(1)}
-                            yAxisProps={{ domain: ['dataMin - 5', 'dataMax + 5'], width: 56 }}
+                            valueFormatter={(v) => `${v.toFixed(1)} lbs`}
+                            yAxisProps={{
+                                domain: ['dataMin - 5', 'dataMax + 5'],
+                                width: 40,
+                                tickFormatter: (v) => Math.round(v),
+                            }}
                             xAxisProps={{ minTickGap: 24 }}
                         />
                     </Panel>
@@ -170,7 +173,7 @@ function DashboardBody({ progress, volume, onLogWorkout }) {
                                 data={weeks}
                                 dataKey="label"
                                 series={[{ name: 'score', label: 'Score', color: 'signal.5' }]}
-                                gridAxis="y"
+                                gridAxis="x"
                                 tickLine="none"
                                 maxBarWidth={24}
                                 yAxisProps={{ domain: [0, 100], ticks: [0, 50, 100], width: 32 }}

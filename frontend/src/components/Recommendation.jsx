@@ -165,7 +165,7 @@ function PredictedVsActual({ rows }) {
                         ]}
                         withLegend
                         legendProps={{ verticalAlign: 'top', height: 36 }}
-                        gridAxis="y"
+                        gridAxis="x"
                         tickLine="none"
                         maxBarWidth={14}
                         yAxisProps={{ allowDecimals: false, width: 32 }}
