@@ -122,11 +122,20 @@ jobs:
   build:
     name: Docker build
     needs: [lint, typecheck, test, migrations, frontend]
+    # Run (and fail) even when a job it needs failed. A skipped job counts as
+    # passing for branch protection, so skipping here would let a failing
+    # frontend job, which isn't a required check itself, through to main.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: .
     steps:
+      - name: Jobs this depends on passed
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "A required job failed: ${{ join(needs.*.result, ', ') }}"
+          exit 1
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
       - name: Build backend runtime image
