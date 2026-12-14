@@ -50,6 +50,18 @@ describe('App', () => {
         expect(urls.some((u) => u.includes('/recommendation/bench_press'))).toBe(false);
     });
 
+    it('keeps unsaved sets across a page reload', async () => {
+        mockApi();
+        const first = render(<App />, { withNotifications: false });
+        await first.user.click(bottomNav().getByRole('button', { name: 'Log' }));
+        await first.user.type(screen.getByLabelText('Set 1 weight'), '135');
+        first.unmount();
+
+        const { user } = render(<App />, { withNotifications: false });
+        await user.click(bottomNav().getByRole('button', { name: 'Log' }));
+        expect(screen.getByLabelText('Set 1 weight')).toHaveValue('135');
+    });
+
     it('keeps unsaved sets while checking another section', async () => {
         mockApi();
         const { user } = render(<App />, { withNotifications: false });

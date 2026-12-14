@@ -7,6 +7,8 @@ afterEach(() => {
     vi.restoreAllMocks();
     // The color scheme toggle persists its choice; start every test in the default.
     window.localStorage.clear();
+    // The workout draft is kept for the tab's lifetime.
+    window.sessionStorage.clear();
     document.documentElement.removeAttribute('data-mantine-color-scheme');
 });
 
