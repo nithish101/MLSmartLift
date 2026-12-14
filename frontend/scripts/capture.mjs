@@ -195,7 +195,7 @@ async function demo(browser, baseUrl) {
         '-i',
         raw,
         '-vf',
-        'fps=12,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=4',
+        'fps=10,scale=720:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4',
         gif,
     ]);
     console.log(`demo written to ${mp4} and ${gif}`);
