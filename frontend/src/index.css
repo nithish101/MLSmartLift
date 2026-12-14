@@ -1,3 +1,10 @@
 .tabular {
   font-variant-numeric: tabular-nums;
 }
+
+/* Keep focused fields clear of the fixed header and the phone tab bar when
+   the browser scrolls them into view (WCAG 2.4.11). */
+html {
+  scroll-padding-top: calc(4rem + env(safe-area-inset-top, 0px) + 8px);
+  scroll-padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px) + 8px);
+}

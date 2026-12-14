@@ -23,6 +23,7 @@ import {
     IconSun,
 } from '@tabler/icons-react';
 import WorkoutLogger from './components/WorkoutLogger';
+import { useWorkoutDraft } from './hooks/useWorkoutDraft';
 import Dashboard from './components/Dashboard';
 import Recommendation from './components/Recommendation';
 import ModelExplainer from './components/ModelExplainer';
@@ -63,6 +64,8 @@ export default function App() {
     // One lift for the whole app, so logging squats and then opening the
     // AI Coach shows the squat recommendation.
     const [exercise, setExercise] = useState(DEFAULT_EXERCISE);
+    // Kept here, not in the Log page, so unsaved sets survive switching tabs.
+    const draft = useWorkoutDraft();
     const [explainerOpen, explainer] = useDisclosure(false);
     const theme = useMantineTheme();
     // Below the md breakpoint the tabs move to a bottom bar.
@@ -135,7 +138,7 @@ export default function App() {
             <AppShell.Main>
                 <Container size="lg" py="md">
                     {/* Pages mount when shown, so each visit fetches fresh data. */}
-                    {activeTab === 'log' && <WorkoutLogger {...page} />}
+                    {activeTab === 'log' && <WorkoutLogger {...page} draft={draft} />}
                     {activeTab === 'dashboard' && <Dashboard {...page} onLogWorkout={goToLog} />}
                     {activeTab === 'ai' && <Recommendation {...page} />}
                 </Container>

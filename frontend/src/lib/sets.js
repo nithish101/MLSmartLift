@@ -1,7 +1,7 @@
 import { LIMITS } from './limits';
 
 export const RIR_OPTIONS = [
-    { value: '-1', label: 'Failure' },
+    { value: '-1', label: 'Fail' },
     { value: '0', label: '0' },
     { value: '1', label: '1' },
     { value: '2', label: '2' },
@@ -45,27 +45,55 @@ const isBlank = (value) => value === '' || value === null || value === undefined
 
 const inRange = (value, { min, max }) => Number(value) >= min && Number(value) <= max;
 
+// A row the user has typed in. Rows with neither weight nor reps are left out
+// of the workout; any other row is sent, so it has to be valid.
+export function isTouched(set) {
+    return !isBlank(set.weight) || !isBlank(set.reps);
+}
+
+function weightError(weight) {
+    if (isBlank(weight)) return 'Required';
+    if (Number(weight) <= LIMITS.weight.min) return 'Above 0';
+    if (Number(weight) > LIMITS.weight.max) return `Max ${LIMITS.weight.max}`;
+    return undefined;
+}
+
+function repsError(reps) {
+    if (isBlank(reps)) return 'Required';
+    if (!Number.isInteger(Number(reps)) || !inRange(reps, LIMITS.reps)) {
+        return `${LIMITS.reps.min} to ${LIMITS.reps.max}`;
+    }
+    return undefined;
+}
+
 /**
  * What's wrong with the form, field by field, using the API's bounds.
- * Rows without both weight and reps are skipped, as in toWorkoutPayload.
+ * Rows the user hasn't typed in are skipped, as in toWorkoutPayload.
+ * With { missing: false } only values that are present but out of range
+ * are reported, for showing while the user is still typing.
  * Returns { bodyweight?, sets: [{ weight?, reps? }], form?, hasErrors }.
  */
-export function workoutErrors(bodyweight, sets) {
+export function workoutErrors(bodyweight, sets, { missing = true } = {}) {
     const errors = { sets: sets.map(() => ({})) };
+    const keep = (message) => (message && (missing || message !== 'Required') ? message : undefined);
 
-    if (isBlank(bodyweight)) errors.bodyweight = 'Enter your bodyweight';
-    else if (!inRange(bodyweight, LIMITS.bodyweight)) {
+    if (isBlank(bodyweight)) {
+        if (missing) errors.bodyweight = 'Enter your bodyweight';
+    } else if (!inRange(bodyweight, LIMITS.bodyweight)) {
         errors.bodyweight = `Bodyweight must be ${LIMITS.bodyweight.min} to ${LIMITS.bodyweight.max} lbs`;
     }
 
     sets.forEach((set, i) => {
-        if (!isComplete(set)) return;
-        if (Number(set.weight) > LIMITS.weight.max) errors.sets[i].weight = `Max ${LIMITS.weight.max}`;
-        if (!inRange(set.reps, LIMITS.reps)) errors.sets[i].reps = `${LIMITS.reps.min} to ${LIMITS.reps.max}`;
+        if (!isTouched(set)) return;
+        const weight = keep(weightError(set.weight));
+        const reps = keep(repsError(set.reps));
+        if (weight) errors.sets[i].weight = weight;
+        if (reps) errors.sets[i].reps = reps;
     });
 
-    if (!sets.some(isComplete)) errors.form = 'Enter weight and reps for at least one set';
-    else if (sets.filter(isComplete).length > LIMITS.maxSets) errors.form = `A workout can have at most ${LIMITS.maxSets} sets`;
+    const touched = sets.filter(isTouched).length;
+    if (missing && touched === 0) errors.form = 'Enter weight and reps for at least one set';
+    else if (touched > LIMITS.maxSets) errors.form = `A workout can have at most ${LIMITS.maxSets} sets`;
 
     errors.hasErrors = Boolean(
         errors.bodyweight || errors.form || errors.sets.some((row) => row.weight || row.reps),
@@ -73,16 +101,15 @@ export function workoutErrors(bodyweight, sets) {
     return errors;
 }
 
-// Request body for POST /workouts. Incomplete rows are left out.
+// Request body for POST /workouts. Rows the user hasn't typed in are left out.
 // Check workoutErrors() first; this doesn't validate.
 export function toWorkoutPayload(exercise, bodyweight, sets) {
-    const complete = sets.filter(isComplete);
     return {
         exercise,
         bodyweight: Number(bodyweight),
-        sets: complete.map((s) => ({
+        sets: sets.filter(isTouched).map((s) => ({
             weight: Number(s.weight),
-            reps: Math.trunc(Number(s.reps)),
+            reps: Number(s.reps),
             rir: Number(s.rir),
         })),
     };

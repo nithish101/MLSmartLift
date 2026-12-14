@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { vi } from 'vitest';
+import { DEFAULT_EXERCISE } from '../exercises';
 import { cssVariablesResolver, theme } from '../theme';
 import demoData from '../demo/demoData.json';
 import { handleApiRequest } from '../demo/mockApi';
@@ -26,7 +27,7 @@ export function render(ui, { withNotifications = true } = {}) {
 }
 
 // Renders a page with the selected lift held in state, as App does.
-export function WithLift({ page, initial = 'bench_press', ...props }) {
+export function WithLift({ page, initial = DEFAULT_EXERCISE, ...props }) {
     const [exercise, setExercise] = useState(initial);
     const Page = page;
     return <Page exercise={exercise} onExerciseChange={setExercise} {...props} />;
@@ -35,7 +36,7 @@ export function WithLift({ page, initial = 'bench_press', ...props }) {
 /**
  * Replace fetch with the demo API (src/demo/mockApi.js). Returns the spy so
  * tests can check which requests were made. Pass `fail: true` to make every
- * request fail with a 500, as when the backend is down.
+ * request fail with a 500, a server error.
  */
 export function mockApi({ fail = false } = {}) {
     return vi.spyOn(window, 'fetch').mockImplementation(async (input, init = {}) => {

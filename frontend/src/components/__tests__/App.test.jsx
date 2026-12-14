@@ -50,6 +50,21 @@ describe('App', () => {
         expect(urls.some((u) => u.includes('/recommendation/bench_press'))).toBe(false);
     });
 
+    it('keeps unsaved sets while checking another section', async () => {
+        mockApi();
+        const { user } = render(<App />, { withNotifications: false });
+        await user.click(bottomNav().getByRole('button', { name: 'Log' }));
+        await user.type(screen.getByLabelText('Set 1 weight'), '135');
+        await user.type(screen.getByLabelText('Set 1 reps'), '8');
+
+        await user.click(bottomNav().getByRole('button', { name: 'AI Coach' }));
+        await screen.findByTestId('recommended-weight');
+        await user.click(bottomNav().getByRole('button', { name: 'Log' }));
+
+        expect(screen.getByLabelText('Set 1 weight')).toHaveValue('135');
+        expect(screen.getByLabelText('Set 1 reps')).toHaveValue('8');
+    });
+
     it('explains the model in a drawer', async () => {
         mockApi();
         const { user } = render(<App />, { withNotifications: false });

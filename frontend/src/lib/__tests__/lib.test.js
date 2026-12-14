@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { confidenceColor, predictionAccuracy } from '../accuracy';
 import { formatLbs, formatShortDate, formatWeek } from '../format';
+import demoData from '../../demo/demoData.json';
 import { summarizeProgress } from '../progress';
 import {
     DEFAULT_BODYWEIGHT,
@@ -91,7 +92,7 @@ describe('sets', () => {
         expect(sessionVolume(sets)).toBe(1600);
     });
 
-    it('builds the API payload with numbers and drops incomplete sets', () => {
+    it('builds the API payload with numbers and drops rows that were never filled in', () => {
         const sets = [
             { weight: '135', reps: '8', rir: '2' },
             { weight: 145, reps: 6, rir: '-1' },
@@ -106,7 +107,6 @@ describe('sets', () => {
             ],
         });
     });
-
 });
 
 describe('workoutErrors', () => {
@@ -137,11 +137,32 @@ describe('workoutErrors', () => {
         expect(errors.sets).toEqual([{}, { weight: 'Max 1500', reps: '1 to 30' }]);
     });
 
-    it('ignores rows that are not filled in', () => {
-        expect(workoutErrors(180, [ok, { weight: 2000, reps: '', rir: '2' }]).hasErrors).toBe(false);
+    it('ignores rows that were never typed in', () => {
+        expect(workoutErrors(180, [ok, { weight: '', reps: '', rir: '2' }]).hasErrors).toBe(false);
     });
 
-    it('needs at least one complete set, and at most the API limit', () => {
+    it('flags a half-filled row instead of dropping it', () => {
+        const errors = workoutErrors(180, [ok, { weight: 2000, reps: '', rir: '2' }]);
+        expect(errors.sets[1]).toEqual({ weight: 'Max 1500', reps: 'Required' });
+    });
+
+    it.each([
+        ['zero reps', { weight: 135, reps: 0 }, { reps: '1 to 30' }],
+        ['fractional reps', { weight: 135, reps: 7.5 }, { reps: '1 to 30' }],
+        ['zero weight', { weight: 0, reps: 8 }, { weight: 'Above 0' }],
+    ])('flags %s', (_, values, expected) => {
+        expect(workoutErrors(180, [ok, { ...values, rir: '2' }]).sets[1]).toEqual(expected);
+    });
+
+    it('can report only out-of-range values, for while the user is typing', () => {
+        const sets = [{ weight: 1600, reps: '', rir: '2' }, { weight: '', reps: '', rir: '2' }];
+        const errors = workoutErrors('', sets, { missing: false });
+        expect(errors.bodyweight).toBeUndefined();
+        expect(errors.form).toBeUndefined();
+        expect(errors.sets).toEqual([{ weight: 'Max 1500' }, {}]);
+    });
+
+    it('needs at least one set, and at most the API limit', () => {
         expect(workoutErrors(180, [{ weight: '', reps: '', rir: '2' }]).form).toMatch(/at least one set/);
         expect(workoutErrors(180, Array(LIMITS.maxSets + 1).fill(ok)).form).toMatch(/at most 20 sets/);
     });
@@ -169,5 +190,13 @@ describe('accuracy', () => {
         [0.2, 'red'],
     ])('confidence %s is %s', (confidence, color) => {
         expect(confidenceColor(confidence)).toBe(color);
+    });
+});
+
+describe('LIMITS', () => {
+    it('matches the API request schemas', () => {
+        // demoData.apiLimits is generated from SetLog and WorkoutCreate in
+        // backend/app/schemas.py (backend/scripts/make_demo_data.py).
+        expect(LIMITS).toEqual(demoData.apiLimits);
     });
 });

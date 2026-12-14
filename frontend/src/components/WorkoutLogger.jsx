@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
     ActionIcon,
     Alert,
@@ -22,15 +22,15 @@ import { EXERCISES } from '../exercises';
 import { formatLbs } from '../lib/format';
 import { LIMITS } from '../lib/limits';
 import {
-    DEFAULT_BODYWEIGHT,
     RIR_OPTIONS,
-    emptySets,
     isComplete,
+    isTouched,
     nextSet,
     sessionVolume,
     toWorkoutPayload,
     workoutErrors,
 } from '../lib/sets';
+import { useWorkoutDraft } from '../hooks/useWorkoutDraft';
 import ExercisePicker from './ExercisePicker';
 import PageHeader from './PageHeader';
 import classes from './WorkoutLogger.module.css';
@@ -40,17 +40,41 @@ const SUBMIT_ERRORS = {
         title: "SmartLift didn't accept that workout",
         body: 'One of the values is outside what SmartLift can log. Check the sets and try again.',
     },
+    server: {
+        title: "The workout wasn't saved",
+        body: 'SmartLift ran into an error. Try again in a minute. Your sets are still here.',
+    },
+    // The request may have reached the server and been saved after we gave up
+    // waiting, so don't invite a retry that would log the workout twice.
+    timedOut: {
+        title: "SmartLift didn't answer in time",
+        body: 'The workout may still have been saved. Check your Dashboard before logging it again. Your sets are still here.',
+    },
     unreachable: {
         title: "The workout wasn't saved",
         body: "Couldn't connect to SmartLift. Check your connection and try again. Your sets are still here.",
     },
 };
 
-export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLogged }) {
-    const [bodyweight, setBodyweight] = useState(DEFAULT_BODYWEIGHT);
-    const [sets, setSets] = useState(emptySets);
+function submitError(err) {
+    if (err.isRejected) return SUBMIT_ERRORS.rejected;
+    if (err.isServerError) return SUBMIT_ERRORS.server;
+    if (err.timedOut) return SUBMIT_ERRORS.timedOut;
+    return SUBMIT_ERRORS.unreachable;
+}
+
+const UNDO_TOAST_ID = 'remove-set-undo';
+
+// The RIR field is narrow on a phone, so it shows "Fail"; the list spells it out.
+const RIR_OPTION_TEXT = { '-1': 'Failure (missed a rep)' };
+
+export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
+    // App passes the draft so it outlives this page; tests may render the page alone.
+    const ownDraft = useWorkoutDraft();
+    const { bodyweight, setBodyweight, sets, setSets, clearSets } = draft ?? ownDraft;
+    const addSetRef = useRef(null);
     const [submitting, setSubmitting] = useState(false);
-    const [submitError, setSubmitError] = useState(null);
+    const [error, setError] = useState(null);
     // Field errors show only after the first submit attempt, then update live.
     const [showErrors, setShowErrors] = useState(false);
     // The last saved workout's lift and recovery estimate.
@@ -59,18 +83,28 @@ export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLog
     const completeCount = sets.filter(isComplete).length;
     const volume = sessionVolume(sets);
     const errors = workoutErrors(bodyweight, sets);
-    const shown = showErrors ? errors : { sets: [] };
+    // Before the first submit, only flag values that are out of range, not
+    // fields that are still empty.
+    const shown = showErrors ? errors : workoutErrors(bodyweight, sets, { missing: false });
     const exerciseLabel = EXERCISES.find((e) => e.id === exercise)?.label.toLowerCase();
 
     const addSet = () => setSets((prev) => (prev.length >= LIMITS.maxSets ? prev : [...prev, nextSet(prev)]));
+
+    // The undo toast only makes sense on this page and for this draft.
+    useEffect(() => () => notifications.hide(UNDO_TOAST_ID), []);
 
     const removeSet = (index) => {
         if (sets.length <= 1) return;
         const removed = sets[index];
         setSets((prev) => prev.filter((_, i) => i !== index));
-        if (!isComplete(removed)) return;
+        // Rows shift up after a removal, so the next row's remove button would
+        // sit under the focus; a second Enter would delete another set.
+        addSetRef.current?.focus();
+        if (!isTouched(removed)) return;
         // Deleting is one tap on a small screen, so offer a way back.
-        const id = notifications.show({
+        notifications.show({
+            id: UNDO_TOAST_ID,
+            autoClose: 8000,
             message: (
                 <Group justify="space-between" wrap="nowrap">
                     <Text size="sm">Set {index + 1} removed</Text>
@@ -79,7 +113,7 @@ export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLog
                         variant="subtle"
                         onClick={() => {
                             setSets((prev) => [...prev.slice(0, index), removed, ...prev.slice(index)]);
-                            notifications.hide(id);
+                            notifications.hide(UNDO_TOAST_ID);
                         }}
                     >
                         Undo
@@ -94,22 +128,23 @@ export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLog
 
     const handleSubmit = async (event) => {
         event.preventDefault();
-        // Mantine clamps number inputs on blur only, and Enter submits without a
-        // blur, so check the values against the API's limits here.
+        // The inputs don't clamp, so an out-of-range value stays visible with
+        // its error instead of being quietly changed.
         setShowErrors(true);
         if (errors.hasErrors) return;
 
         setSubmitting(true);
-        setSubmitError(null);
+        setError(null);
+        setLastLogged(null);
         try {
             const result = await api.createWorkout(toWorkoutPayload(exercise, bodyweight, sets));
-            setLastLogged({ exercise, recovery: result.recovery });
-            setSets(emptySets());
+            notifications.hide(UNDO_TOAST_ID);
+            setLastLogged({ exercise, count: sets.filter(isTouched).length, recovery: result.recovery });
+            clearSets();
             setShowErrors(false);
-            onWorkoutLogged?.(result);
         } catch (err) {
             console.error('Failed to log workout:', err);
-            setSubmitError(err.isRejected ? SUBMIT_ERRORS.rejected : SUBMIT_ERRORS.unreachable);
+            setError(submitError(err));
         } finally {
             setSubmitting(false);
         }
@@ -141,7 +176,9 @@ export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLog
                             suffix=" lbs"
                             min={LIMITS.bodyweight.min}
                             max={LIMITS.bodyweight.max}
-                            clampBehavior="blur"
+                            clampBehavior="none"
+                            hideControls
+                            inputMode="decimal"
                             allowNegative={false}
                             value={bodyweight}
                             onChange={setBodyweight}
@@ -159,6 +196,7 @@ export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLog
                             </Badge>
                         </Group>
                         <Button
+                            ref={addSetRef}
                             variant="light"
                             leftSection={<IconPlus size={16} />}
                             onClick={addSet}
@@ -168,8 +206,8 @@ export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLog
                         </Button>
                     </Group>
 
-                    {/* Fixed layout splits the width evenly between the three inputs, so a
-                        phone screen still fits "155" and the RIR value. */}
+                    {/* Fixed widths for the narrow columns leave the rest to weight, so a
+                        390px phone fits "102.5" and "Fail". */}
                     <Table
                         layout="fixed"
                         verticalSpacing={6}
@@ -179,10 +217,10 @@ export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLog
                     >
                         <Table.Thead>
                             <Table.Tr>
-                                <Table.Th w={36}>Set</Table.Th>
+                                <Table.Th w={30}>Set</Table.Th>
                                 <Table.Th>Weight (lbs)</Table.Th>
-                                <Table.Th>Reps</Table.Th>
-                                <Table.Th>RIR</Table.Th>
+                                <Table.Th w={64}>Reps</Table.Th>
+                                <Table.Th w={76}>RIR</Table.Th>
                                 <Table.Th w={52}>
                                     <VisuallyHidden>Remove</VisuallyHidden>
                                 </Table.Th>
@@ -208,7 +246,7 @@ export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLog
                                                 placeholder="lbs"
                                                 min={0}
                                                 max={LIMITS.weight.max}
-                                                clampBehavior="blur"
+                                                clampBehavior="none"
                                                 allowNegative={false}
                                                 aria-label={`Set ${n} weight`}
                                                 value={set.weight}
@@ -225,7 +263,7 @@ export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLog
                                                 placeholder="reps"
                                                 min={LIMITS.reps.min}
                                                 max={LIMITS.reps.max}
-                                                clampBehavior="blur"
+                                                clampBehavior="none"
                                                 allowDecimal={false}
                                                 allowNegative={false}
                                                 aria-label={`Set ${n} reps`}
@@ -241,7 +279,8 @@ export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLog
                                                 classNames={{ wrapper: classes.setInput }}
                                                 rightSectionWidth={26}
                                                 allowDeselect={false}
-                                                comboboxProps={{ withinPortal: true }}
+                                                renderOption={({ option }) => RIR_OPTION_TEXT[option.value] ?? option.label}
+                                                comboboxProps={{ withinPortal: true, width: 'max-content', position: 'bottom-end' }}
                                                 aria-label={`Set ${n} reps in reserve`}
                                                 value={set.rir}
                                                 onChange={(v) => updateSet(idx, 'rir', v)}
@@ -275,7 +314,8 @@ export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLog
                         icon={<IconCircleCheck size={20} />}
                         title="Workout logged"
                     >
-                        Rest about {lastLogged.recovery.recovery_estimate} before your next {exerciseLabel} session.
+                        {lastLogged.count} {lastLogged.count === 1 ? 'set' : 'sets'} saved. Rest about{' '}
+                        {lastLogged.recovery.recovery_estimate} before your next {exerciseLabel} session.
                     </Alert>
                 )}
 
@@ -285,16 +325,16 @@ export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLog
                     </Text>
                 )}
 
-                {submitError && (
+                {error && (
                     <Alert
                         variant="light"
                         color="red"
                         radius="lg"
                         role="alert"
                         icon={<IconAlertCircle size={20} />}
-                        title={submitError.title}
+                        title={error.title}
                     >
-                        {submitError.body}
+                        {error.body}
                     </Alert>
                 )}
 
@@ -305,7 +345,7 @@ export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLog
                             {formatLbs(volume)}
                         </Text>
                     </Text>
-                    <Button type="submit" size="md" loading={submitting} disabled={completeCount === 0}>
+                    <Button type="submit" size="md" loading={submitting}>
                         Log workout
                     </Button>
                 </Group>

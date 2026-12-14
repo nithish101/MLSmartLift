@@ -5,6 +5,8 @@ export default function ExercisePicker({ value, onChange, labelKey = 'short', ..
     return (
         <SegmentedControl
             aria-label="Exercise"
+            // md gives segments a 44px-ish tap target on phones.
+            size="md"
             value={value}
             onChange={onChange}
             data={EXERCISES.map((ex) => ({ value: ex.id, label: ex[labelKey] }))}

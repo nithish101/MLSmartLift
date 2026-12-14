@@ -35,10 +35,10 @@ export function LoadError({ onRetry }) {
                 SmartLift isn't responding. Check your connection, then try again.
                 {onRetry && (
                     <Button
-                        size="xs"
+                        size="md"
                         variant="light"
                         color="red"
-                        leftSection={<IconRefresh size={14} />}
+                        leftSection={<IconRefresh size={16} />}
                         onClick={onRetry}
                     >
                         Try again
