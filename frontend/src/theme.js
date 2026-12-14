@@ -1,7 +1,9 @@
 import { createTheme } from '@mantine/core';
 
 // SmartLift's signal orange, spread into the ten shades Mantine expects.
-// Shade 6 (#f15e14) is the brand color used for buttons and the active tab.
+// Filled buttons and the active tab use shade 5 in dark mode (with dark text,
+// via autoContrast) and shade 8 in light mode (with white text). Both pass
+// WCAG AA (about 6:1 and 5:1). Charts use shade 5 in both schemes.
 const signal = [
     '#fff0e6',
     '#ffdfcf',
@@ -33,7 +35,10 @@ const dark = [
 
 export const theme = createTheme({
     primaryColor: 'signal',
-    primaryShade: { light: 6, dark: 5 },
+    primaryShade: { light: 8, dark: 5 },
+    autoContrast: true,
+    // Mantine's default (0.3) puts white text on shade 5, which is only 3.1:1.
+    luminanceThreshold: 0.25,
     colors: { signal, dark },
     fontFamily: "'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
     fontFamilyMonospace: "ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
@@ -47,4 +52,12 @@ export const theme = createTheme({
         Paper: { defaultProps: { withBorder: true, radius: 'lg' } },
         Card: { defaultProps: { withBorder: true, radius: 'lg' } },
     },
+});
+
+// Mantine's light-mode dimmed text (gray 6) is 3.3:1 on white, too faint for
+// the small labels this app uses. This warm gray is 5.9:1.
+export const cssVariablesResolver = () => ({
+    variables: {},
+    light: { '--mantine-color-dimmed': '#66645e' },
+    dark: {},
 });
