@@ -270,7 +270,7 @@ Locust runs in its own container on the compose network (the `loadtest` profile)
 | Docker build | the multi-stage runtime image builds, runs as uid 10001, contains no build tooling and imports the app; frontend image builds |
 | Load test gate (locust) | `backend/loadtest/run.sh` against the containerized stack; fails on p99, error-rate or throughput breach |
 
-Lint, types, tests, migrations and the frontend job run in parallel, and the load test gate only runs if the Docker build passes. `main` is protected: the four backend checks, the Docker build and the load test gate must pass before a pull request can merge, and the rule applies to admins too. The frontend job isn't a required check itself, so the Docker build always runs once the other jobs finish and fails straight away if any of them failed. A frontend failure therefore fails a required check and blocks the merge, instead of skipping the build, which branch protection would count as passing.
+Lint, types, tests, migrations and the frontend job run in parallel, and the load test gate only runs if the Docker build passes. `main` is protected: the four backend checks, the Docker build and the load test gate must pass before a pull request can merge, and the rule applies to admins too. The frontend job isn't a required check itself, so the Docker build runs once the other jobs finish (unless the whole workflow was cancelled) and fails straight away unless every one of them passed. A frontend failure therefore fails a required check and blocks the merge, instead of skipping the build, which branch protection would count as passing.
 
 ## Configuration
 
