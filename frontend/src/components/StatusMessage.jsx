@@ -56,8 +56,3 @@ export function Panel({ children, ...props }) {
         </Paper>
     );
 }
-
-// Kept for the screens that have not moved to PageSkeleton yet.
-export function Loading({ children }) {
-    return <PageSkeleton label={typeof children === 'string' ? children : undefined} />;
-}
