@@ -1,3 +1,5 @@
+import { LIMITS } from './limits';
+
 export const RIR_OPTIONS = [
     { value: '-1', label: 'Failure' },
     { value: '0', label: '0' },
@@ -39,12 +41,45 @@ export function sessionVolume(sets) {
     return total;
 }
 
+const isBlank = (value) => value === '' || value === null || value === undefined;
+
+const inRange = (value, { min, max }) => Number(value) >= min && Number(value) <= max;
+
+/**
+ * What's wrong with the form, field by field, using the API's bounds.
+ * Rows without both weight and reps are skipped, as in toWorkoutPayload.
+ * Returns { bodyweight?, sets: [{ weight?, reps? }], form?, hasErrors }.
+ */
+export function workoutErrors(bodyweight, sets) {
+    const errors = { sets: sets.map(() => ({})) };
+
+    if (isBlank(bodyweight)) errors.bodyweight = 'Enter your bodyweight';
+    else if (!inRange(bodyweight, LIMITS.bodyweight)) {
+        errors.bodyweight = `Bodyweight must be ${LIMITS.bodyweight.min} to ${LIMITS.bodyweight.max} lbs`;
+    }
+
+    sets.forEach((set, i) => {
+        if (!isComplete(set)) return;
+        if (Number(set.weight) > LIMITS.weight.max) errors.sets[i].weight = `Max ${LIMITS.weight.max}`;
+        if (!inRange(set.reps, LIMITS.reps)) errors.sets[i].reps = `${LIMITS.reps.min} to ${LIMITS.reps.max}`;
+    });
+
+    if (!sets.some(isComplete)) errors.form = 'Enter weight and reps for at least one set';
+    else if (sets.filter(isComplete).length > LIMITS.maxSets) errors.form = `A workout can have at most ${LIMITS.maxSets} sets`;
+
+    errors.hasErrors = Boolean(
+        errors.bodyweight || errors.form || errors.sets.some((row) => row.weight || row.reps),
+    );
+    return errors;
+}
+
 // Request body for POST /workouts. Incomplete rows are left out.
+// Check workoutErrors() first; this doesn't validate.
 export function toWorkoutPayload(exercise, bodyweight, sets) {
     const complete = sets.filter(isComplete);
     return {
         exercise,
-        bodyweight: Number(bodyweight) > 0 ? Number(bodyweight) : DEFAULT_BODYWEIGHT,
+        bodyweight: Number(bodyweight),
         sets: complete.map((s) => ({
             weight: Number(s.weight),
             reps: Math.trunc(Number(s.reps)),

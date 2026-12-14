@@ -5,6 +5,9 @@ import { cleanup } from '@testing-library/react';
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    // The color scheme toggle persists its choice; start every test in the default.
+    window.localStorage.clear();
+    document.documentElement.removeAttribute('data-mantine-color-scheme');
 });
 
 // jsdom lacks these browser APIs, which Mantine and Recharts use.

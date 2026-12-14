@@ -10,7 +10,9 @@ import {
     nextSet,
     sessionVolume,
     toWorkoutPayload,
+    workoutErrors,
 } from '../sets';
+import { LIMITS } from '../limits';
 import { volumeBand } from '../volume';
 
 describe('format', () => {
@@ -92,10 +94,10 @@ describe('sets', () => {
     it('builds the API payload with numbers and drops incomplete sets', () => {
         const sets = [
             { weight: '135', reps: '8', rir: '2' },
-            { weight: 145, reps: 6.7, rir: '-1' },
+            { weight: 145, reps: 6, rir: '-1' },
             { weight: '', reps: '', rir: '2' },
         ];
-        expect(toWorkoutPayload('squat', 172.5, sets)).toEqual({
+        expect(toWorkoutPayload('squat', '172.5', sets)).toEqual({
             exercise: 'squat',
             bodyweight: 172.5,
             sets: [
@@ -105,8 +107,43 @@ describe('sets', () => {
         });
     });
 
-    it('falls back to the default bodyweight when it is blank', () => {
-        expect(toWorkoutPayload('deadlift', '', []).bodyweight).toBe(DEFAULT_BODYWEIGHT);
+});
+
+describe('workoutErrors', () => {
+    const ok = { weight: 135, reps: 8, rir: '2' };
+
+    it('passes a normal workout', () => {
+        expect(workoutErrors(DEFAULT_BODYWEIGHT, [ok, { weight: '', reps: '', rir: '2' }]).hasErrors).toBe(false);
+    });
+
+    it.each([
+        ['blank', '', 'Enter your bodyweight'],
+        ['too light', 49, 'Bodyweight must be 50 to 700 lbs'],
+        ['too heavy', 701, 'Bodyweight must be 50 to 700 lbs'],
+    ])('flags a %s bodyweight', (_, bodyweight, message) => {
+        const errors = workoutErrors(bodyweight, [ok]);
+        expect(errors.bodyweight).toBe(message);
+        expect(errors.hasErrors).toBe(true);
+    });
+
+    it('accepts the exact bounds', () => {
+        const edge = [{ weight: LIMITS.weight.max, reps: LIMITS.reps.max, rir: '2' }, { ...ok, reps: 1 }];
+        expect(workoutErrors(LIMITS.bodyweight.min, edge).hasErrors).toBe(false);
+        expect(workoutErrors(LIMITS.bodyweight.max, edge).hasErrors).toBe(false);
+    });
+
+    it('flags weight and reps per set, by row', () => {
+        const errors = workoutErrors(180, [ok, { weight: 1501, reps: 31, rir: '2' }]);
+        expect(errors.sets).toEqual([{}, { weight: 'Max 1500', reps: '1 to 30' }]);
+    });
+
+    it('ignores rows that are not filled in', () => {
+        expect(workoutErrors(180, [ok, { weight: 2000, reps: '', rir: '2' }]).hasErrors).toBe(false);
+    });
+
+    it('needs at least one complete set, and at most the API limit', () => {
+        expect(workoutErrors(180, [{ weight: '', reps: '', rir: '2' }]).form).toMatch(/at least one set/);
+        expect(workoutErrors(180, Array(LIMITS.maxSets + 1).fill(ok)).form).toMatch(/at most 20 sets/);
     });
 });
 

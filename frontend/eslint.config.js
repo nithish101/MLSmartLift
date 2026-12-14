@@ -26,4 +26,19 @@ export default defineConfig([
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
     },
   },
+  {
+    // Test helpers export render functions next to components; fast refresh doesn't apply.
+    files: ['src/test/**', '**/__tests__/**'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
+  {
+    // Node scripts (screenshot and demo capture).
+    files: ['scripts/**/*.mjs'],
+    extends: [js.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: { ...globals.node, ...globals.browser },
+    },
+  },
 ])
