@@ -13,17 +13,18 @@ export default defineConfig({
     build: {
         rollupOptions: {
             output: {
-                // Vendor code changes far less often than the app, so keep it in
-                // separate chunks that stay cached between deploys.
+                // React and Mantine change far less often than the app, so keep
+                // them in chunks that stay cached between deploys. Everything else
+                // (including the lazily loaded charts) is left to Rollup: a
+                // catch-all vendor chunk would pull the charts back into the
+                // first load.
                 manualChunks(id) {
                     if (!id.includes('node_modules')) return undefined;
-                    if (id.includes('recharts') || id.includes('d3-') || id.includes('@mantine/charts')) {
-                        return 'charts';
-                    }
-                    if (id.includes('@mantine') || id.includes('@floating-ui')) return 'mantine';
-                    if (id.includes('@tabler')) return 'icons';
                     if (/[/\\]node_modules[/\\](react|react-dom|scheduler)[/\\]/.test(id)) return 'react';
-                    return 'vendor';
+                    if (id.includes('@mantine/core') || id.includes('@mantine/hooks') || id.includes('@floating-ui')) {
+                        return 'mantine';
+                    }
+                    return undefined;
                 },
             },
         },
