@@ -4,7 +4,7 @@ import {
 } from 'recharts';
 import { api } from '../api';
 import { useExerciseData } from '../hooks/useExerciseData';
-import { chartTheme, axisProps, CHART_MARGIN, formatShortDate } from '../theme';
+import { chartTheme, axisProps, CHART_MARGIN, formatShortDate } from '../chartTheme';
 import ExercisePicker from './ExercisePicker';
 import ChartTooltip from './ChartTooltip';
 import { Loading, LoadError } from './StatusMessage';
