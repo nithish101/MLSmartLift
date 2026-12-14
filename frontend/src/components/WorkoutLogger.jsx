@@ -30,7 +30,6 @@ import {
     toWorkoutPayload,
     workoutErrors,
 } from '../lib/sets';
-import { useWorkoutDraft } from '../hooks/useWorkoutDraft';
 import ExercisePicker from './ExercisePicker';
 import PageHeader from './PageHeader';
 import classes from './WorkoutLogger.module.css';
@@ -40,15 +39,21 @@ const SUBMIT_ERRORS = {
         title: "SmartLift didn't accept that workout",
         body: 'One of the values is outside what SmartLift can log. Check the sets and try again.',
     },
+    // A 5xx can come after the database commit, so don't promise it wasn't saved.
     server: {
-        title: "The workout wasn't saved",
-        body: 'SmartLift ran into an error. Try again in a minute. Your sets are still here.',
+        title: 'The workout may not have been saved',
+        body: "SmartLift ran into an error. Check your Dashboard, then try again if it isn't there. Your sets are still here.",
     },
     // The request may have reached the server and been saved after we gave up
     // waiting, so don't invite a retry that would log the workout twice.
     timedOut: {
         title: "SmartLift didn't answer in time",
         body: 'The workout may still have been saved. Check your Dashboard before logging it again. Your sets are still here.',
+    },
+    // SmartLift said it saved the workout but the reply was cut off.
+    answerLost: {
+        title: "SmartLift's reply didn't come through",
+        body: 'The workout was most likely saved. Check your Dashboard before logging it again. Your sets are still here.',
     },
     unreachable: {
         title: "The workout wasn't saved",
@@ -57,9 +62,10 @@ const SUBMIT_ERRORS = {
 };
 
 function submitError(err) {
-    if (err.isRejected) return SUBMIT_ERRORS.rejected;
-    if (err.isServerError) return SUBMIT_ERRORS.server;
     if (err.timedOut) return SUBMIT_ERRORS.timedOut;
+    if (err.isRejected) return SUBMIT_ERRORS.rejected;
+    if (err.answerLost) return SUBMIT_ERRORS.answerLost;
+    if (err.isServerError) return SUBMIT_ERRORS.server;
     return SUBMIT_ERRORS.unreachable;
 }
 
@@ -69,9 +75,8 @@ const UNDO_TOAST_ID = 'remove-set-undo';
 const RIR_OPTION_TEXT = { '-1': 'Failure (missed a rep)' };
 
 export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
-    // App passes the draft so it outlives this page; tests may render the page alone.
-    const ownDraft = useWorkoutDraft();
-    const { bodyweight, setBodyweight, sets, setSets, clearSets } = draft ?? ownDraft;
+    // App holds the draft (useWorkoutDraft) so it outlives this page.
+    const { bodyweight, setBodyweight, sets, setSets, clearSets } = draft;
     const addSetRef = useRef(null);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState(null);
@@ -80,9 +85,10 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
     // The last saved workout's lift and recovery estimate.
     const [lastLogged, setLastLogged] = useState(null);
 
-    const completeCount = sets.filter(isComplete).length;
     const volume = sessionVolume(sets);
     const errors = workoutErrors(bodyweight, sets);
+    // Complete and within the API's limits, so it will be saved as typed.
+    const completeCount = sets.filter((set, i) => isComplete(set) && !errors.sets[i].weight && !errors.sets[i].reps).length;
     // Before the first submit, only flag values that are out of range, not
     // fields that are still empty.
     const shown = showErrors ? errors : workoutErrors(bodyweight, sets, { missing: false });
@@ -93,6 +99,37 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
     // The undo toast only makes sense on this page and for this draft.
     useEffect(() => () => notifications.hide(UNDO_TOAST_ID), []);
 
+    // Sets removed while the Undo offer is open, newest last. Undo puts back
+    // the newest; undoing in reverse order puts each one back where it was.
+    const removedRef = useRef([]);
+
+    const undoMessage = () => {
+        const removed = removedRef.current;
+        const latest = removed[removed.length - 1];
+        return (
+            <Group justify="space-between" wrap="nowrap">
+                <Text size="sm">
+                    Set {latest.index + 1} removed
+                    {removed.length > 1 && ` (${removed.length} to undo)`}
+                </Text>
+                <Button size="sm" variant="subtle" onClick={undoRemove}>
+                    Undo
+                </Button>
+            </Group>
+        );
+    };
+
+    const undoRemove = () => {
+        const latest = removedRef.current.pop();
+        if (!latest) return;
+        setSets((prev) => [...prev.slice(0, latest.index), latest.set, ...prev.slice(latest.index)]);
+        if (removedRef.current.length) {
+            notifications.update({ id: UNDO_TOAST_ID, message: undoMessage() });
+        } else {
+            notifications.hide(UNDO_TOAST_ID);
+        }
+    };
+
     const removeSet = (index) => {
         if (sets.length <= 1) return;
         const removed = sets[index];
@@ -101,26 +138,22 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
         // sit under the focus; a second Enter would delete another set.
         addSetRef.current?.focus();
         if (!isTouched(removed)) return;
-        // Deleting is one tap on a small screen, so offer a way back.
-        notifications.show({
-            id: UNDO_TOAST_ID,
-            autoClose: 8000,
-            message: (
-                <Group justify="space-between" wrap="nowrap">
-                    <Text size="sm">Set {index + 1} removed</Text>
-                    <Button
-                        size="compact-sm"
-                        variant="subtle"
-                        onClick={() => {
-                            setSets((prev) => [...prev.slice(0, index), removed, ...prev.slice(index)]);
-                            notifications.hide(UNDO_TOAST_ID);
-                        }}
-                    >
-                        Undo
-                    </Button>
-                </Group>
-            ),
-        });
+        // Deleting is one tap on a small screen, so offer a way back. A second
+        // removal while the offer is open updates it rather than opening
+        // another (Mantine ignores a second show() with the same id).
+        const offerOpen = removedRef.current.length > 0;
+        removedRef.current.push({ index, set: removed });
+        const toast = { id: UNDO_TOAST_ID, autoClose: 8000, message: undoMessage() };
+        if (offerOpen) {
+            notifications.update(toast);
+        } else {
+            notifications.show({
+                ...toast,
+                onClose: () => {
+                    removedRef.current = [];
+                },
+            });
+        }
     };
 
     const updateSet = (index, field, value) =>
@@ -158,7 +191,7 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
                     description="Enter your working sets. RIR is how many more reps you could have done."
                 />
 
-                <Paper p="lg">
+                <Paper p={{ base: 'sm', xs: 'lg' }}>
                     <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
                         <Stack gap={6}>
                             <Text size="sm" fw={500}>
@@ -167,7 +200,6 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
                             <ExercisePicker
                                 value={exercise}
                                 onChange={onExerciseChange}
-                                labelKey="label"
                                 fullWidth
                             />
                         </Stack>
@@ -187,7 +219,7 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
                     </SimpleGrid>
                 </Paper>
 
-                <Paper p="lg">
+                <Paper p={{ base: 'sm', xs: 'lg' }}>
                     <Group justify="space-between" mb="md">
                         <Group gap="xs">
                             <Title order={4}>Sets</Title>
@@ -206,22 +238,22 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
                         </Button>
                     </Group>
 
-                    {/* Fixed widths for the narrow columns leave the rest to weight, so a
-                        390px phone fits "102.5" and "Fail". */}
+                    {/* Fixed widths for the narrow columns leave the rest to weight, so
+                        a 360px phone still fits "102.5", "1500" and "Fail". */}
                     <Table
                         layout="fixed"
                         verticalSpacing={6}
-                        horizontalSpacing={4}
+                        horizontalSpacing={3}
                         withRowBorders={false}
                         aria-label="Sets"
                     >
                         <Table.Thead>
                             <Table.Tr>
-                                <Table.Th w={30}>Set</Table.Th>
+                                <Table.Th w={24}>Set</Table.Th>
                                 <Table.Th>Weight (lbs)</Table.Th>
-                                <Table.Th w={64}>Reps</Table.Th>
-                                <Table.Th w={76}>RIR</Table.Th>
-                                <Table.Th w={52}>
+                                <Table.Th w={56}>Reps</Table.Th>
+                                <Table.Th w={72}>RIR</Table.Th>
+                                <Table.Th w={48}>
                                     <VisuallyHidden>Remove</VisuallyHidden>
                                 </Table.Th>
                             </Table.Tr>
@@ -244,7 +276,7 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
                                                 classNames={{ wrapper: classes.setInput }}
                                                 inputMode="decimal"
                                                 placeholder="lbs"
-                                                min={0}
+                                                min={LIMITS.weight.min}
                                                 max={LIMITS.weight.max}
                                                 clampBehavior="none"
                                                 allowNegative={false}
@@ -277,7 +309,7 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
                                                 data={RIR_OPTIONS}
                                                 size="md"
                                                 classNames={{ wrapper: classes.setInput }}
-                                                rightSectionWidth={26}
+                                                rightSectionWidth={24}
                                                 allowDeselect={false}
                                                 renderOption={({ option }) => RIR_OPTION_TEXT[option.value] ?? option.label}
                                                 comboboxProps={{ withinPortal: true, width: 'max-content', position: 'bottom-end' }}
@@ -290,7 +322,7 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
                                             <ActionIcon
                                                 variant="subtle"
                                                 color="gray"
-                                                size="xl"
+                                                size={40}
                                                 aria-label={`Remove set ${n}`}
                                                 onClick={() => removeSet(idx)}
                                                 disabled={sets.length <= 1}

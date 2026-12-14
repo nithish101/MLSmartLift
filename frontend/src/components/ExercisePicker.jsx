@@ -5,7 +5,7 @@ export default function ExercisePicker({ value, onChange, labelKey = 'short', ..
     return (
         <SegmentedControl
             aria-label="Exercise"
-            // md gives segments a 44px-ish tap target on phones.
+            // md is the largest size whose three short labels fit a 360px phone.
             size="md"
             value={value}
             onChange={onChange}

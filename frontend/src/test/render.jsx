@@ -5,6 +5,7 @@ import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { vi } from 'vitest';
 import { DEFAULT_EXERCISE } from '../exercises';
+import { useWorkoutDraft } from '../hooks/useWorkoutDraft';
 import { cssVariablesResolver, theme } from '../theme';
 import demoData from '../demo/demoData.json';
 import { handleApiRequest } from '../demo/mockApi';
@@ -26,11 +27,13 @@ export function render(ui, { withNotifications = true } = {}) {
     return { user, ...result };
 }
 
-// Renders a page with the selected lift held in state, as App does.
+// Renders a page with the selected lift and the workout draft held in state,
+// as App does.
 export function WithLift({ page, initial = DEFAULT_EXERCISE, ...props }) {
     const [exercise, setExercise] = useState(initial);
+    const draft = useWorkoutDraft();
     const Page = page;
-    return <Page exercise={exercise} onExerciseChange={setExercise} {...props} />;
+    return <Page exercise={exercise} onExerciseChange={setExercise} draft={draft} {...props} />;
 }
 
 /**

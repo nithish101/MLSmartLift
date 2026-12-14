@@ -1,13 +1,11 @@
 import { LIMITS } from './limits';
 
-export const RIR_OPTIONS = [
-    { value: '-1', label: 'Fail' },
-    { value: '0', label: '0' },
-    { value: '1', label: '1' },
-    { value: '2', label: '2' },
-    { value: '3', label: '3' },
-    { value: '4', label: '4' },
-];
+// One option per RIR value the API accepts. -1 means the set was taken to
+// failure; the field is narrow on a phone, so it reads "Fail".
+export const RIR_OPTIONS = Array.from({ length: LIMITS.rir.max - LIMITS.rir.min + 1 }, (_, i) => {
+    const value = String(LIMITS.rir.min + i);
+    return { value, label: value === '-1' ? 'Fail' : value };
+});
 
 export const DEFAULT_SET_COUNT = 4;
 export const DEFAULT_BODYWEIGHT = 180;

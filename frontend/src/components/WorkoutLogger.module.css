@@ -1,10 +1,10 @@
 /* Set inputs sit three to a row on a phone, so trim their side padding.
    Mantine pads the input from these variables on its wrapper. */
 .setInput {
-  --input-padding-inline-start: 10px;
-  --input-padding-inline-end: 10px;
+  --input-padding-inline-start: 8px;
+  --input-padding-inline-end: 8px;
 }
 
 .setInput[data-with-right-section] {
-  --input-padding-inline-end: 26px;
+  --input-padding-inline-end: 24px;
 }

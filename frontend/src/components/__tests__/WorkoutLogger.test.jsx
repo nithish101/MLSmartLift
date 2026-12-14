@@ -78,6 +78,23 @@ describe('WorkoutLogger', () => {
         expect(screen.getByLabelText('Set 4 weight')).toBeInTheDocument();
     });
 
+    it('undoes each removal in turn when two sets are removed', async () => {
+        const { user } = render(<WithLift page={WorkoutLogger} />);
+        await fillSet(user, 1, 101, 5);
+        await fillSet(user, 2, 102, 6);
+
+        await user.click(screen.getByRole('button', { name: 'Remove set 1' }));
+        await user.click(screen.getByRole('button', { name: 'Remove set 1' }));
+        expect(screen.getByLabelText('Set 1 weight')).toHaveValue('');
+
+        await user.click(await screen.findByRole('button', { name: 'Undo' }));
+        expect(screen.getByLabelText('Set 1 weight')).toHaveValue('102');
+        await user.click(await screen.findByRole('button', { name: 'Undo' }));
+        expect(screen.getByLabelText('Set 1 weight')).toHaveValue('101');
+        expect(screen.getByLabelText('Set 2 weight')).toHaveValue('102');
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument());
+    });
+
     it('does not remove the last remaining set', async () => {
         const { user } = render(<WithLift page={WorkoutLogger} />);
         for (let i = 0; i < 3; i++) {
@@ -177,8 +194,8 @@ describe('WorkoutLogger', () => {
         await user.click(screen.getByRole('button', { name: 'Log workout' }));
 
         const alert = await screen.findByRole('alert');
-        expect(alert).toHaveTextContent("The workout wasn't saved");
-        expect(alert).toHaveTextContent('SmartLift ran into an error');
+        expect(alert).toHaveTextContent('The workout may not have been saved');
+        expect(alert).toHaveTextContent('Check your Dashboard');
         expect(screen.getByLabelText('Set 1 weight')).toHaveValue('135');
     });
 
@@ -191,6 +208,19 @@ describe('WorkoutLogger', () => {
         await user.click(screen.getByRole('button', { name: 'Log workout' }));
 
         expect(await screen.findByRole('alert')).toHaveTextContent('may still have been saved');
+    });
+
+    it('does not invite a retry when the save was acknowledged but the reply was cut off', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.spyOn(window, 'fetch').mockResolvedValue(new Response('{"id": 4', { status: 201 }));
+        const { user } = render(<WithLift page={WorkoutLogger} />);
+
+        await fillSet(user, 1, 135, 8);
+        await user.click(screen.getByRole('button', { name: 'Log workout' }));
+
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('most likely saved');
+        expect(alert).not.toHaveTextContent('try again');
     });
 
     it('clears an old confirmation when the next save fails', async () => {
