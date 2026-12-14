@@ -22,12 +22,13 @@ from app.cache import Cache
 from app.config import Settings, get_settings
 from app.db import Prediction, Workout, WorkoutSet, make_engine, make_session_factory
 from app.drift import latest_results
-from app.features import Exercise, ModelInput, calculate_volume_score
+from app.features import Exercise, ModelInput
 from app.inference import Inference
 from app.inference_log import InferenceLogger
 from app.ml import predictor
 from app.model_service import ModelService, ModelUnavailableError
 from app.observability import RequestContextMiddleware, configure_logging
+from app.reports import LoggedSet, best_1rm_per_day, volume_summary
 from app.schemas import (
     Alert,
     CacheStatsEntry,
@@ -283,41 +284,28 @@ def register_routes(app: FastAPI) -> None:
     @app.get("/progress/{exercise}", response_model=list[ProgressPoint])
     def get_progress(exercise: Exercise, db: DB) -> list[ProgressPoint]:
         """Best estimated 1RM per day."""
-        best: dict[str, ProgressPoint] = {}
-        for w in repository.all_workouts(db, exercise):
-            date = w.created_at.date().isoformat()
-            for s in w.sets:
-                e1rm = predictor.estimate_1rm(s.weight, s.reps, s.rir)
-                if date not in best or e1rm > best[date].estimated_1rm:
-                    best[date] = ProgressPoint(
-                        date=date, estimated_1rm=e1rm, weight=s.weight, reps=s.reps, rir=s.rir, exercise=exercise
-                    )
-        return sorted(best.values(), key=lambda p: p.date)
+        sets = (
+            LoggedSet(performed_at=w.created_at, weight=s.weight, reps=s.reps, rir=s.rir)
+            for w in repository.all_workouts(db, exercise)
+            for s in w.sets
+        )
+        return [
+            ProgressPoint(
+                date=b.date, estimated_1rm=b.estimated_1rm, weight=b.weight, reps=b.reps, rir=b.rir, exercise=exercise
+            )
+            for b in best_1rm_per_day(sets)
+        ]
 
     @app.get("/volume-score", response_model=VolumeScoreResponse)
     def get_volume_score(db: DB, exercise: Exercise = "bench_press") -> VolumeScoreResponse:
         """Current volume score and weekly history."""
-        workouts = repository.all_workouts(db, exercise)
-        recent_rirs = [s.rir for w in workouts[-5:] for s in w.sets][-20:]
-        current = calculate_volume_score(recent_rirs, frequency=3, exercise=exercise)
-
-        if current < 30:
-            interp = "Low volume — likely undertraining. Consider adding sets or sessions."
-        elif current < 60:
-            interp = "Moderate volume — productive training load. Keep it up!"
-        elif current < 80:
-            interp = "High volume — effective but watch for fatigue accumulation."
-        else:
-            interp = "Very high volume — potential overreaching. Consider reducing intensity."
-
-        weeks: dict[str, list[int]] = {}
-        for w in workouts:
-            weeks.setdefault(w.created_at.strftime("%Y-W%U"), []).extend(s.rir for s in w.sets)
-        weekly = [
-            WeeklyScore(week=week, score=calculate_volume_score(rirs, 3, exercise))
-            for week, rirs in sorted(weeks.items())
-        ]
-        return VolumeScoreResponse(current_score=current, interpretation=interp, weekly_scores=weekly[-8:])
+        sessions = [(w.created_at, [s.rir for s in w.sets]) for w in repository.all_workouts(db, exercise)]
+        summary = volume_summary(sessions, exercise)
+        return VolumeScoreResponse(
+            current_score=summary.current_score,
+            interpretation=summary.interpretation,
+            weekly_scores=[WeeklyScore(week=week, score=score) for week, score in summary.weekly_scores],
+        )
 
     @app.get("/predicted-vs-actual/{exercise}", response_model=list[PredictedVsActual])
     def get_predicted_vs_actual(exercise: Exercise, db: DB) -> list[PredictedVsActual]:

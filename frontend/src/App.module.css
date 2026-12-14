@@ -1,0 +1,40 @@
+.header {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Below the header, so a toast never covers the header buttons. Mantine
+   renders a container for every position, so only move the top-right one:
+   setting top on the bottom containers would stretch them over the page. */
+.notifications[data-position='top-right'] {
+  top: calc(4rem + env(safe-area-inset-top, 0px) + var(--mantine-spacing-xs));
+}
+
+.bottomNav {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  height: 100%;
+}
+
+.bottomNavItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 500;
+  color: var(--mantine-color-dimmed);
+  transition: color 120ms ease;
+
+  &[data-active] {
+    color: var(--mantine-primary-color-filled);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mantine-primary-color-filled);
+    outline-offset: -4px;
+    border-radius: var(--mantine-radius-md);
+  }
+}

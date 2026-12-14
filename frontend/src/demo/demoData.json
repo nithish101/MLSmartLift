@@ -1,0 +1,577 @@
+{
+  "generatedFrom": "backend app.seed demo workouts and a model trained by app.ml.train",
+  "metrics": {
+    "mae": 1.145,
+    "rmse": 1.412,
+    "r2": 0.367
+  },
+  "exercises": {
+    "bench_press": {
+      "progress": [
+        {
+          "date": "2026-09-11",
+          "estimated_1rm": 184.5,
+          "weight": 135,
+          "reps": 8,
+          "rir": 3,
+          "exercise": "bench_press"
+        },
+        {
+          "date": "2026-09-14",
+          "estimated_1rm": 184.5,
+          "weight": 135,
+          "reps": 9,
+          "rir": 2,
+          "exercise": "bench_press"
+        },
+        {
+          "date": "2026-09-18",
+          "estimated_1rm": 182.0,
+          "weight": 140,
+          "reps": 7,
+          "rir": 2,
+          "exercise": "bench_press"
+        },
+        {
+          "date": "2026-09-21",
+          "estimated_1rm": 186.7,
+          "weight": 140,
+          "reps": 8,
+          "rir": 2,
+          "exercise": "bench_press"
+        },
+        {
+          "date": "2026-09-25",
+          "estimated_1rm": 183.7,
+          "weight": 145,
+          "reps": 6,
+          "rir": 2,
+          "exercise": "bench_press"
+        },
+        {
+          "date": "2026-09-28",
+          "estimated_1rm": 188.5,
+          "weight": 145,
+          "reps": 7,
+          "rir": 2,
+          "exercise": "bench_press"
+        },
+        {
+          "date": "2026-10-02",
+          "estimated_1rm": 188.5,
+          "weight": 145,
+          "reps": 8,
+          "rir": 1,
+          "exercise": "bench_press"
+        },
+        {
+          "date": "2026-10-05",
+          "estimated_1rm": 190.0,
+          "weight": 150,
+          "reps": 6,
+          "rir": 2,
+          "exercise": "bench_press"
+        },
+        {
+          "date": "2026-10-08",
+          "estimated_1rm": 195.0,
+          "weight": 150,
+          "reps": 7,
+          "rir": 2,
+          "exercise": "bench_press"
+        }
+      ],
+      "volume": {
+        "current_score": 100,
+        "interpretation": "Very high volume \u2014 potential overreaching. Consider reducing intensity.",
+        "weekly_scores": [
+          {
+            "week": "2026-W36",
+            "score": 28
+          },
+          {
+            "week": "2026-W37",
+            "score": 96
+          },
+          {
+            "week": "2026-W38",
+            "score": 96
+          },
+          {
+            "week": "2026-W39",
+            "score": 100
+          },
+          {
+            "week": "2026-W40",
+            "score": 96
+          }
+        ]
+      },
+      "predictedVsActual": [
+        {
+          "date": "2026-09-11",
+          "predicted_reps": 7,
+          "actual_reps": 8,
+          "weight": 135
+        },
+        {
+          "date": "2026-09-14",
+          "predicted_reps": 7,
+          "actual_reps": 9,
+          "weight": 135
+        },
+        {
+          "date": "2026-09-18",
+          "predicted_reps": 7,
+          "actual_reps": 7,
+          "weight": 140
+        },
+        {
+          "date": "2026-09-21",
+          "predicted_reps": 7,
+          "actual_reps": 8,
+          "weight": 140
+        },
+        {
+          "date": "2026-09-25",
+          "predicted_reps": 6,
+          "actual_reps": 6,
+          "weight": 145
+        },
+        {
+          "date": "2026-09-28",
+          "predicted_reps": 6,
+          "actual_reps": 7,
+          "weight": 145
+        },
+        {
+          "date": "2026-10-02",
+          "predicted_reps": 7,
+          "actual_reps": 8,
+          "weight": 145
+        },
+        {
+          "date": "2026-10-05",
+          "predicted_reps": 6,
+          "actual_reps": 6,
+          "weight": 150
+        },
+        {
+          "date": "2026-10-08",
+          "predicted_reps": 6,
+          "actual_reps": 7,
+          "weight": 150
+        }
+      ],
+      "recommendation": {
+        "exercise": "bench_press",
+        "recommended_weight": 150.0,
+        "expected_reps": 6,
+        "target_rir": 2,
+        "confidence": 0.86
+      },
+      "alerts": []
+    },
+    "squat": {
+      "progress": [
+        {
+          "date": "2026-09-12",
+          "estimated_1rm": 252.8,
+          "weight": 185,
+          "reps": 8,
+          "rir": 3,
+          "exercise": "squat"
+        },
+        {
+          "date": "2026-09-15",
+          "estimated_1rm": 252.8,
+          "weight": 185,
+          "reps": 9,
+          "rir": 2,
+          "exercise": "squat"
+        },
+        {
+          "date": "2026-09-19",
+          "estimated_1rm": 253.5,
+          "weight": 195,
+          "reps": 7,
+          "rir": 2,
+          "exercise": "squat"
+        },
+        {
+          "date": "2026-09-22",
+          "estimated_1rm": 260.0,
+          "weight": 195,
+          "reps": 8,
+          "rir": 2,
+          "exercise": "squat"
+        },
+        {
+          "date": "2026-09-26",
+          "estimated_1rm": 253.3,
+          "weight": 200,
+          "reps": 6,
+          "rir": 2,
+          "exercise": "squat"
+        },
+        {
+          "date": "2026-09-29",
+          "estimated_1rm": 253.3,
+          "weight": 200,
+          "reps": 7,
+          "rir": 1,
+          "exercise": "squat"
+        },
+        {
+          "date": "2026-10-03",
+          "estimated_1rm": 259.7,
+          "weight": 205,
+          "reps": 6,
+          "rir": 2,
+          "exercise": "squat"
+        },
+        {
+          "date": "2026-10-06",
+          "estimated_1rm": 266.5,
+          "weight": 205,
+          "reps": 7,
+          "rir": 2,
+          "exercise": "squat"
+        }
+      ],
+      "volume": {
+        "current_score": 100,
+        "interpretation": "Very high volume \u2014 potential overreaching. Consider reducing intensity.",
+        "weekly_scores": [
+          {
+            "week": "2026-W36",
+            "score": 37
+          },
+          {
+            "week": "2026-W37",
+            "score": 100
+          },
+          {
+            "week": "2026-W38",
+            "score": 100
+          },
+          {
+            "week": "2026-W39",
+            "score": 100
+          },
+          {
+            "week": "2026-W40",
+            "score": 62
+          }
+        ]
+      },
+      "predictedVsActual": [
+        {
+          "date": "2026-09-12",
+          "predicted_reps": 6,
+          "actual_reps": 8,
+          "weight": 185
+        },
+        {
+          "date": "2026-09-15",
+          "predicted_reps": 6,
+          "actual_reps": 9,
+          "weight": 185
+        },
+        {
+          "date": "2026-09-19",
+          "predicted_reps": 6,
+          "actual_reps": 7,
+          "weight": 195
+        },
+        {
+          "date": "2026-09-22",
+          "predicted_reps": 6,
+          "actual_reps": 8,
+          "weight": 195
+        },
+        {
+          "date": "2026-09-26",
+          "predicted_reps": 6,
+          "actual_reps": 6,
+          "weight": 200
+        },
+        {
+          "date": "2026-09-29",
+          "predicted_reps": 6,
+          "actual_reps": 7,
+          "weight": 200
+        },
+        {
+          "date": "2026-10-03",
+          "predicted_reps": 6,
+          "actual_reps": 6,
+          "weight": 205
+        },
+        {
+          "date": "2026-10-06",
+          "predicted_reps": 6,
+          "actual_reps": 7,
+          "weight": 205
+        }
+      ],
+      "recommendation": {
+        "exercise": "squat",
+        "recommended_weight": 205.0,
+        "expected_reps": 6,
+        "target_rir": 2,
+        "confidence": 0.86
+      },
+      "alerts": []
+    },
+    "deadlift": {
+      "progress": [
+        {
+          "date": "2026-09-13",
+          "estimated_1rm": 300.0,
+          "weight": 225,
+          "reps": 7,
+          "rir": 3,
+          "exercise": "deadlift"
+        },
+        {
+          "date": "2026-09-17",
+          "estimated_1rm": 300.0,
+          "weight": 225,
+          "reps": 8,
+          "rir": 2,
+          "exercise": "deadlift"
+        },
+        {
+          "date": "2026-09-20",
+          "estimated_1rm": 297.7,
+          "weight": 235,
+          "reps": 6,
+          "rir": 2,
+          "exercise": "deadlift"
+        },
+        {
+          "date": "2026-09-24",
+          "estimated_1rm": 305.5,
+          "weight": 235,
+          "reps": 7,
+          "rir": 2,
+          "exercise": "deadlift"
+        },
+        {
+          "date": "2026-09-27",
+          "estimated_1rm": 302.2,
+          "weight": 245,
+          "reps": 5,
+          "rir": 2,
+          "exercise": "deadlift"
+        },
+        {
+          "date": "2026-10-01",
+          "estimated_1rm": 302.2,
+          "weight": 245,
+          "reps": 6,
+          "rir": 1,
+          "exercise": "deadlift"
+        },
+        {
+          "date": "2026-10-04",
+          "estimated_1rm": 308.3,
+          "weight": 250,
+          "reps": 5,
+          "rir": 2,
+          "exercise": "deadlift"
+        },
+        {
+          "date": "2026-10-07",
+          "estimated_1rm": 316.7,
+          "weight": 250,
+          "reps": 6,
+          "rir": 2,
+          "exercise": "deadlift"
+        }
+      ],
+      "volume": {
+        "current_score": 100,
+        "interpretation": "Very high volume \u2014 potential overreaching. Consider reducing intensity.",
+        "weekly_scores": [
+          {
+            "week": "2026-W37",
+            "score": 100
+          },
+          {
+            "week": "2026-W38",
+            "score": 100
+          },
+          {
+            "week": "2026-W39",
+            "score": 100
+          },
+          {
+            "week": "2026-W40",
+            "score": 100
+          }
+        ]
+      },
+      "predictedVsActual": [
+        {
+          "date": "2026-09-13",
+          "predicted_reps": 6,
+          "actual_reps": 7,
+          "weight": 225
+        },
+        {
+          "date": "2026-09-17",
+          "predicted_reps": 6,
+          "actual_reps": 8,
+          "weight": 225
+        },
+        {
+          "date": "2026-09-20",
+          "predicted_reps": 6,
+          "actual_reps": 6,
+          "weight": 235
+        },
+        {
+          "date": "2026-09-24",
+          "predicted_reps": 6,
+          "actual_reps": 7,
+          "weight": 235
+        },
+        {
+          "date": "2026-09-27",
+          "predicted_reps": 6,
+          "actual_reps": 5,
+          "weight": 245
+        },
+        {
+          "date": "2026-10-01",
+          "predicted_reps": 6,
+          "actual_reps": 6,
+          "weight": 245
+        },
+        {
+          "date": "2026-10-04",
+          "predicted_reps": 6,
+          "actual_reps": 5,
+          "weight": 250
+        },
+        {
+          "date": "2026-10-07",
+          "predicted_reps": 6,
+          "actual_reps": 6,
+          "weight": 250
+        }
+      ],
+      "recommendation": {
+        "exercise": "deadlift",
+        "recommended_weight": 250.0,
+        "expected_reps": 6,
+        "target_rir": 2,
+        "confidence": 0.86
+      },
+      "alerts": []
+    }
+  },
+  "apiLimits": {
+    "weight": {
+      "min": 0,
+      "max": 1500
+    },
+    "reps": {
+      "min": 1,
+      "max": 30
+    },
+    "rir": {
+      "min": -1,
+      "max": 4
+    },
+    "bodyweight": {
+      "min": 50,
+      "max": 700
+    },
+    "maxSets": 20
+  },
+  "recoveryCases": [
+    {
+      "exercise": "squat",
+      "rirs": [
+        2,
+        2
+      ],
+      "expected": {
+        "recovery_hours": 52.8,
+        "recovery_estimate": "2 days 4 hours"
+      }
+    },
+    {
+      "exercise": "bench_press",
+      "rirs": [
+        3,
+        3,
+        4,
+        4
+      ],
+      "expected": {
+        "recovery_hours": 40.8,
+        "recovery_estimate": "1 day 16 hours"
+      }
+    },
+    {
+      "exercise": "deadlift",
+      "rirs": [
+        -1,
+        -1,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1
+      ],
+      "expected": {
+        "recovery_hours": 72.0,
+        "recovery_estimate": "3 days"
+      }
+    },
+    {
+      "exercise": "bench_press",
+      "rirs": [
+        4
+      ],
+      "expected": {
+        "recovery_hours": 36.8,
+        "recovery_estimate": "1 day 12 hours"
+      }
+    },
+    {
+      "exercise": "squat",
+      "rirs": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "expected": {
+        "recovery_hours": 72.0,
+        "recovery_estimate": "3 days"
+      }
+    }
+  ]
+}

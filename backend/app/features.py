@@ -84,6 +84,17 @@ def calculate_volume_score(rirs: Sequence[int], frequency: int, exercise: str) -
     return int(np.clip(raw, 0, 100))
 
 
+def interpret_volume_score(score: int) -> str:
+    """Plain-language reading of a volume score, as /volume-score returns it."""
+    if score < 30:
+        return "Low volume — likely undertraining. Consider adding sets or sessions."
+    if score < 60:
+        return "Moderate volume — productive training load. Keep it up!"
+    if score < 80:
+        return "High volume — effective but watch for fatigue accumulation."
+    return "Very high volume — potential overreaching. Consider reducing intensity."
+
+
 @dataclass(frozen=True)
 class SessionSummary:
     """One logged workout reduced to what the features need."""

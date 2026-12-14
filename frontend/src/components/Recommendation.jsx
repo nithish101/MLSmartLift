@@ -1,13 +1,26 @@
-import { useState } from 'react';
 import {
-    BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-} from 'recharts';
+    Alert,
+    Badge,
+    Grid,
+    Group,
+    Paper,
+    Progress,
+    SimpleGrid,
+    Stack,
+    Text,
+    ThemeIcon,
+    Title,
+} from '@mantine/core';
+import { BarChart } from './LazyChart';
+import { IconAlertTriangle, IconBulb, IconInfoCircle, IconSparkles } from '@tabler/icons-react';
 import { api } from '../api';
 import { useExerciseData } from '../hooks/useExerciseData';
-import { chartTheme, axisProps, CHART_MARGIN, formatShortDate } from '../theme';
+import { confidenceColor, predictionAccuracy } from '../lib/accuracy';
+import { formatShortDate } from '../lib/format';
 import ExercisePicker from './ExercisePicker';
-import ChartTooltip from './ChartTooltip';
-import { Loading, LoadError } from './StatusMessage';
+import PageHeader from './PageHeader';
+import Panel from './Panel';
+import { LoadError, PageSkeleton } from './StatusMessage';
 
 const loadCoach = (exercise) =>
     Promise.all([
@@ -16,102 +29,172 @@ const loadCoach = (exercise) =>
         api.getAlerts(exercise),
     ]).then(([rec, pva, alerts]) => ({ rec, pva, alerts }));
 
-const ALERT_LABELS = { warning: 'Warning', info: 'Info', tip: 'Tip' };
+const ALERT_STYLES = {
+    warning: { label: 'Warning', color: 'yellow', icon: IconAlertTriangle },
+    info: { label: 'Info', color: 'blue', icon: IconInfoCircle },
+    tip: { label: 'Tip', color: 'teal', icon: IconBulb },
+};
 
-const describeSession = (d) => ({
-    title: formatShortDate(d.date),
-    lines: [`Predicted ${d.predicted_reps} reps`, `Actual ${d.actual_reps} reps`, `at ${d.weight} lbs`],
-});
-
-export default function Recommendation() {
-    const [exercise, setExercise] = useState('bench_press');
-    const { data, error, loading } = useExerciseData(exercise, loadCoach);
+export default function Recommendation({ exercise, onExerciseChange }) {
+    const { data, error, loading, reload } = useExerciseData(exercise, loadCoach);
 
     return (
-        <div className="page">
-            <div className="page-head">
-                <h1 className="page-title">AI Recommendation</h1>
-                <ExercisePicker value={exercise} onChange={setExercise} />
-            </div>
+        <Stack gap="lg">
+            <PageHeader title="AI Coach" description="What to lift next session, and how well the model has called it so far.">
+                <ExercisePicker value={exercise} onChange={onExerciseChange} />
+            </PageHeader>
 
-            {loading && <Loading>Generating recommendation…</Loading>}
-            {!loading && error && <LoadError />}
+            {loading && <PageSkeleton label="Generating recommendation" />}
+            {!loading && error && <LoadError onRetry={reload} />}
             {!loading && data && <CoachBody {...data} />}
+        </Stack>
+    );
+}
+
+function NextWorkout({ rec }) {
+    const confidence = Math.round(rec.confidence * 100);
+    const color = confidenceColor(rec.confidence);
+
+    return (
+        <Paper p="lg" component="section" aria-labelledby="next-workout">
+            <Group gap="xs" mb="sm">
+                <ThemeIcon variant="light" size="md" radius="md">
+                    <IconSparkles size={16} />
+                </ThemeIcon>
+                <Text id="next-workout" size="xs" c="dimmed" tt="uppercase" fw={600}>
+                    Next workout
+                </Text>
+            </Group>
+
+            <Group gap={8} align="baseline">
+                <Text fz={64} fw={800} lh={1} c="signal" className="tabular" data-testid="recommended-weight">
+                    {rec.recommended_weight}
+                </Text>
+                <Text size="xl" c="dimmed" fw={500}>
+                    lbs
+                </Text>
+            </Group>
+
+            <SimpleGrid cols={3} mt="lg" spacing="sm">
+                <Stat label="Expected reps" value={rec.expected_reps} />
+                <Stat label="Target RIR" value={rec.target_rir} />
+                <Stat label="Confidence" value={`${confidence}%`} />
+            </SimpleGrid>
+
+            <Progress
+                mt="md"
+                value={confidence}
+                color={color}
+                size="sm"
+                aria-label={`Model confidence ${confidence}%`}
+            />
+            <Text size="xs" c="dimmed" mt="xs">
+                Confidence is highest when the predicted reps sit in the middle of the 5 to 9 rep target.
+            </Text>
+        </Paper>
+    );
+}
+
+function Stat({ label, value }) {
+    return (
+        <div>
+            <Text size="xs" c="dimmed">
+                {label}
+            </Text>
+            <Text fw={700} size="xl" className="tabular">
+                {value}
+            </Text>
         </div>
     );
 }
 
-function CoachBody({ rec, pva, alerts }) {
-    const confidence = Math.round(rec.confidence * 100);
+function Alerts({ alerts }) {
+    if (alerts.length === 0) return null;
+    return (
+        <Stack gap="sm" aria-label="Progression alerts" component="section">
+            <Title order={4}>Progression alerts</Title>
+            {alerts.map((alert) => {
+                const style = ALERT_STYLES[alert.type] ?? ALERT_STYLES.info;
+                return (
+                    <Alert
+                        key={alert.message}
+                        variant="light"
+                        color={style.color}
+                        radius="lg"
+                        title={style.label}
+                        icon={<style.icon size={18} />}
+                    >
+                        {alert.message}
+                    </Alert>
+                );
+            })}
+        </Stack>
+    );
+}
+
+function PredictedVsActual({ rows }) {
+    const accuracy = predictionAccuracy(rows);
+    const data = rows.map((r) => ({ ...r, day: formatShortDate(r.date) }));
 
     return (
-        <div className="panel-grid panel-grid--coach">
-            <div className="stack">
-                <section className="panel panel--primary" aria-labelledby="next-workout">
-                    <h2 id="next-workout" className="label">Next workout</h2>
-                    <p className="rec-weight">
-                        <span className="num">{rec.recommended_weight}</span>
-                        <span className="unit">lbs</span>
-                    </p>
-                    <dl className="spec">
-                        <div className="spec-row">
-                            <dt>Expected reps</dt>
-                            <dd className="num">{rec.expected_reps}</dd>
-                        </div>
-                        <div className="spec-row">
-                            <dt>Target RIR</dt>
-                            <dd className="num">{rec.target_rir}</dd>
-                        </div>
-                        <div className="spec-row">
-                            <dt>Model confidence</dt>
-                            <dd className="num">{confidence}%</dd>
-                        </div>
-                    </dl>
-                    <div className="meter-track" role="presentation">
-                        <div className="meter-fill meter-fill--ink" style={{ width: `${confidence}%` }} />
-                    </div>
-                </section>
-
-                {alerts.length > 0 && (
-                    <section className="panel" aria-labelledby="alerts-title">
-                        <h2 id="alerts-title" className="panel-title">Progression alerts</h2>
-                        <ul className="alerts">
-                            {alerts.map((alert) => (
-                                <li key={alert.message} className={`alert alert--${alert.type}`}>
-                                    <span className="alert-type">{ALERT_LABELS[alert.type] ?? 'Info'}</span>
-                                    <span>{alert.message}</span>
-                                </li>
-                            ))}
-                        </ul>
-                    </section>
+        <Panel>
+            <Group justify="space-between" mb="xs" align="flex-start">
+                <div>
+                    <Title order={4}>Predicted vs actual</Title>
+                    <Text size="xs" c="dimmed">
+                        reps per session
+                    </Text>
+                </div>
+                {accuracy && (
+                    <Badge variant="light" color="gray" size="lg" className="tabular">
+                        ±{accuracy.meanError.toFixed(1)} reps avg
+                    </Badge>
                 )}
-            </div>
+            </Group>
 
-            {pva.length > 0 && (
-                <section className="panel">
-                    <header className="panel-head">
-                        <h2 className="panel-title">Predicted vs Actual</h2>
-                        <span className="panel-meta">reps per session</span>
-                    </header>
-                    <div className="legend" aria-hidden="true">
-                        <span className="legend-key legend-key--predicted">Predicted</span>
-                        <span className="legend-key legend-key--actual">Actual</span>
-                    </div>
-                    <div className="chart chart--tall">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={pva} barGap={2} margin={CHART_MARGIN}>
-                                <CartesianGrid vertical={false} stroke={chartTheme.grid} />
-                                <XAxis dataKey="date" {...axisProps} tickFormatter={formatShortDate} minTickGap={16} />
-                                <YAxis {...axisProps} allowDecimals={false} width={48} />
-                                <Tooltip content={<ChartTooltip describe={describeSession} />} cursor={{ fill: chartTheme.grid }} />
-                                <Bar dataKey="predicted_reps" name="Predicted" fill={chartTheme.bar} maxBarSize={14} isAnimationActive={false} />
-                                <Bar dataKey="actual_reps" name="Actual" fill={chartTheme.ink} maxBarSize={14} isAnimationActive={false} />
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </div>
-                    <p className="panel-foot">Compare AI predictions to your real performance.</p>
-                </section>
+            {accuracy ? (
+                <>
+                    <BarChart
+                        h={300}
+                        data={data}
+                        dataKey="day"
+                        series={[
+                            { name: 'predicted_reps', label: 'Predicted', color: 'gray.6' },
+                            { name: 'actual_reps', label: 'Actual', color: 'signal.5' },
+                        ]}
+                        withLegend
+                        legendProps={{ verticalAlign: 'top', height: 36, itemSorter: null }}
+                        gridAxis="x"
+                        tickLine="none"
+                        maxBarWidth={14}
+                        yAxisProps={{ allowDecimals: false, width: 32 }}
+                        xAxisProps={{ minTickGap: 16 }}
+                    />
+                    <Text size="sm" c="dimmed" mt="sm">
+                        Within one rep in {Math.round(accuracy.withinOne * 100)}% of {accuracy.sessions} sessions.
+                    </Text>
+                </>
+            ) : (
+                <Text size="sm" c="dimmed" py="xl" ta="center">
+                    Log a few sessions to compare predictions with what you lifted.
+                </Text>
             )}
-        </div>
+        </Panel>
+    );
+}
+
+function CoachBody({ rec, pva, alerts }) {
+    return (
+        <Grid>
+            <Grid.Col span={{ base: 12, md: 5 }}>
+                <Stack gap="md">
+                    <NextWorkout rec={rec} />
+                    <Alerts alerts={alerts} />
+                </Stack>
+            </Grid.Col>
+            <Grid.Col span={{ base: 12, md: 7 }}>
+                <PredictedVsActual rows={pva} />
+            </Grid.Col>
+        </Grid>
     );
 }

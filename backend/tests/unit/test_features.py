@@ -12,6 +12,7 @@ from app.features import (
     compute_context,
     compute_frequency,
     compute_progression_trend,
+    interpret_volume_score,
     to_frame,
 )
 
@@ -90,6 +91,13 @@ class TestVolumeScore:
 
     def test_easy_sets_contribute_nothing(self):
         assert calculate_volume_score([5, 5], 3, "squat") == 0
+
+    @pytest.mark.parametrize(
+        ("score", "starts_with"),
+        [(0, "Low"), (29, "Low"), (30, "Moderate"), (59, "Moderate"), (60, "High"), (79, "High"), (80, "Very high")],
+    )
+    def test_interpretation_bands(self, score, starts_with):
+        assert interpret_volume_score(score).startswith(starts_with)
 
 
 class TestHistoryFeatures:

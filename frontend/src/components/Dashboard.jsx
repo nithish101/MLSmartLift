@@ -1,153 +1,192 @@
-import { useState } from 'react';
 import {
-    LineChart, Line, BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid,
-    Tooltip, ResponsiveContainer,
-} from 'recharts';
+    Badge,
+    Button,
+    Center,
+    Grid,
+    Group,
+    RingProgress,
+    SimpleGrid,
+    Stack,
+    Text,
+    Title,
+} from '@mantine/core';
+import { BarChart, LineChart } from './LazyChart';
+import {
+    IconArrowDownRight,
+    IconArrowUpRight,
+    IconBarbell,
+    IconCalendarStats,
+    IconFlame,
+    IconTrophy,
+} from '@tabler/icons-react';
 import { api } from '../api';
 import { useExerciseData } from '../hooks/useExerciseData';
-import { chartTheme, axisProps, CHART_MARGIN, formatShortDate } from '../theme';
+import { formatShortDate, formatWeek } from '../lib/format';
+import { summarizeProgress } from '../lib/progress';
+import { volumeBand } from '../lib/volume';
 import ExercisePicker from './ExercisePicker';
-import ChartTooltip from './ChartTooltip';
-import { Loading, LoadError } from './StatusMessage';
+import PageHeader from './PageHeader';
+import StatCard from './StatCard';
+import Panel from './Panel';
+import { LoadError, PageSkeleton } from './StatusMessage';
 
 const loadDashboard = (exercise) =>
-    Promise.all([api.getProgress(exercise), api.getVolumeScore(exercise)])
-        .then(([progress, volume]) => ({ progress, volume }));
+    Promise.all([api.getProgress(exercise), api.getVolumeScore(exercise)]).then(
+        ([progress, volume]) => ({ progress, volume }),
+    );
 
-const describeSession = (d) => ({
-    title: `${d.estimated_1rm.toFixed(1)} lbs e1RM`,
-    lines: [`${d.weight} lbs × ${d.reps} reps, RIR ${d.rir}`, formatShortDate(d.date)],
-});
-
-const describeWeek = (d) => ({ title: `Score ${d.score}`, lines: [d.week] });
-
-const VOLUME_TICKS = [0, 25, 50, 75, 100];
-
-export default function Dashboard() {
-    const [exercise, setExercise] = useState('bench_press');
-    const { data, error, loading } = useExerciseData(exercise, loadDashboard);
+export default function Dashboard({ exercise, onExerciseChange, onLogWorkout }) {
+    const { data, error, loading, reload } = useExerciseData(exercise, loadDashboard);
 
     return (
-        <div className="page">
-            <div className="page-head">
-                <h1 className="page-title">Progress Dashboard</h1>
-                <ExercisePicker value={exercise} onChange={setExercise} />
-            </div>
+        <Stack gap="lg">
+            <PageHeader title="Progress" description="Estimated one-rep max and weekly training volume.">
+                <ExercisePicker value={exercise} onChange={onExerciseChange} />
+            </PageHeader>
 
-            {loading && <Loading>Loading dashboard…</Loading>}
-            {!loading && error && <LoadError />}
-            {!loading && data && <DashboardBody {...data} />}
-        </div>
+            {loading && <PageSkeleton label="Loading dashboard" />}
+            {!loading && error && <LoadError onRetry={reload} />}
+            {!loading && data && <DashboardBody {...data} onLogWorkout={onLogWorkout} />}
+        </Stack>
     );
 }
 
-function DashboardBody({ progress, volume }) {
-    const latest = progress.at(-1);
-    const latestE1RM = latest?.estimated_1rm ?? 0;
-    const change = latestE1RM - (progress[0]?.estimated_1rm ?? 0);
-    const lastIndex = progress.length - 1;
-    const weeks = volume?.weekly_scores ?? [];
+function NoSessions({ onLogWorkout }) {
+    return (
+        <Panel>
+            <Center mih={240}>
+                <Stack align="center" gap="xs">
+                    <IconBarbell size={36} stroke={1.5} color="var(--mantine-color-dimmed)" />
+                    <Text fw={600}>No sessions yet</Text>
+                    <Text size="sm" c="dimmed" ta="center" maw={320}>
+                        Log a workout for this lift to start tracking your estimated 1RM.
+                    </Text>
+                    {onLogWorkout && (
+                        <Button mt="xs" onClick={onLogWorkout}>
+                            Log a workout
+                        </Button>
+                    )}
+                </Stack>
+            </Center>
+        </Panel>
+    );
+}
+
+function DashboardBody({ progress, volume, onLogWorkout }) {
+    if (progress.length === 0) {
+        return <NoSessions onLogWorkout={onLogWorkout} />;
+    }
+
+    const { latest, change, best, sessions } = summarizeProgress(progress);
+    // Pick the sign from the rounded value, so a 0.3 lb dip reads "+0", not a red "−0".
+    const roundedChange = Math.round(change);
+    const up = roundedChange >= 0;
+    const band = volumeBand(volume.current_score);
+
+    const chartData = progress.map((p) => ({ ...p, day: formatShortDate(p.date) }));
+    const weeks = volume.weekly_scores.map((w) => ({ ...w, label: formatWeek(w.week) }));
 
     return (
-        <>
-            <dl className="readout">
-                <div className="readout-cell">
-                    <dt>Est. 1RM</dt>
-                    <dd><span className="num">{latestE1RM.toFixed(0)}</span> <span className="unit">lbs</span></dd>
-                </div>
-                <div className="readout-cell">
-                    <dt>Change</dt>
-                    <dd className={change >= 0 ? 'is-up' : 'is-down'}>
-                        <span className="num">{change >= 0 ? '+' : '−'}{Math.abs(change).toFixed(0)}</span>{' '}
-                        <span className="unit">lbs</span>
-                    </dd>
-                </div>
-                <div className="readout-cell">
-                    <dt>Volume score</dt>
-                    <dd><span className="num">{volume?.current_score ?? 0}</span> <span className="unit">/ 100</span></dd>
-                </div>
-                <div className="readout-cell">
-                    <dt>Sessions</dt>
-                    <dd><span className="num">{progress.length}</span></dd>
-                </div>
-            </dl>
+        <Stack gap="md">
+            <SimpleGrid cols={{ base: 2, md: 4 }}>
+                <StatCard label="Est. 1RM" value={Math.round(latest)} unit="lbs" icon={IconTrophy} />
+                <StatCard
+                    label="Change"
+                    value={`${up ? '+' : '−'}${Math.abs(roundedChange)}`}
+                    unit="lbs"
+                    icon={up ? IconArrowUpRight : IconArrowDownRight}
+                    color={up ? 'teal' : 'red'}
+                >
+                    <Text size="xs" c="dimmed" mt={6}>
+                        since your first session
+                    </Text>
+                </StatCard>
+                <StatCard
+                    label="Volume score"
+                    value={volume.current_score}
+                    unit="/ 100"
+                    icon={IconFlame}
+                    color={band.color}
+                >
+                    <Text size="xs" c={band.color} fw={600} mt={6}>
+                        {band.label}
+                    </Text>
+                </StatCard>
+                <StatCard label="Sessions" value={sessions} icon={IconCalendarStats} color="gray">
+                    <Text size="xs" c="dimmed" mt={6}>
+                        best 1RM {Math.round(best)} lbs
+                    </Text>
+                </StatCard>
+            </SimpleGrid>
 
-            <div className="panel-grid">
-                <section className="panel">
-                    <header className="panel-head">
-                        <h2 className="panel-title">Estimated 1RM</h2>
-                        <span className="panel-meta">lbs, per session</span>
-                    </header>
-                    {progress.length > 0 ? (
-                        <div className="chart">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <LineChart data={progress} margin={CHART_MARGIN}>
-                                    <CartesianGrid vertical={false} stroke={chartTheme.grid} />
-                                    <XAxis dataKey="date" {...axisProps} tickFormatter={formatShortDate} minTickGap={24} />
-                                    <YAxis {...axisProps} domain={['auto', 'auto']} width={48} />
-                                    <Tooltip content={<ChartTooltip describe={describeSession} />} cursor={{ stroke: chartTheme.bar }} />
-                                    <Line
-                                        type="linear"
-                                        dataKey="estimated_1rm"
-                                        stroke={chartTheme.ink}
-                                        strokeWidth={1.5}
-                                        isAnimationActive={false}
-                                        dot={({ index, cx, cy }) => (
-                                            <circle
-                                                key={index}
-                                                cx={cx}
-                                                cy={cy}
-                                                r={index === lastIndex ? 4 : 2.5}
-                                                fill={index === lastIndex ? chartTheme.signal : chartTheme.ink}
-                                            />
-                                        )}
-                                        activeDot={{ r: 4, fill: chartTheme.ink, stroke: chartTheme.surface, strokeWidth: 2 }}
-                                    />
-                                </LineChart>
-                            </ResponsiveContainer>
-                        </div>
-                    ) : (
-                        <p className="empty">Log workouts to see progress.</p>
-                    )}
-                </section>
+            <Grid>
+                <Grid.Col span={{ base: 12, md: 8 }}>
+                    <Panel>
+                        <Group justify="space-between" mb="md">
+                            <Title order={4}>Estimated 1RM</Title>
+                            <Text size="xs" c="dimmed">lbs, best set per day</Text>
+                        </Group>
+                        <LineChart
+                            h={280}
+                            data={chartData}
+                            dataKey="day"
+                            series={[{ name: 'estimated_1rm', label: 'Est. 1RM', color: 'signal.5' }]}
+                            curveType="linear"
+                            strokeWidth={2.5}
+                            gridAxis="x"
+                            tickLine="none"
+                            valueFormatter={(v) => `${v.toFixed(1)} lbs`}
+                            yAxisProps={{
+                                domain: ['dataMin - 5', 'dataMax + 5'],
+                                width: 40,
+                                tickFormatter: (v) => Math.round(v),
+                            }}
+                            xAxisProps={{ minTickGap: 24 }}
+                        />
+                    </Panel>
+                </Grid.Col>
 
-                {volume && (
-                    <section className="panel">
-                        <header className="panel-head">
-                            <h2 className="panel-title">Weekly Volume</h2>
-                            <span className="panel-meta">stress score</span>
-                        </header>
-
-                        <div className="meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={volume.current_score} aria-label="Volume score">
-                            <div className="meter-track">
-                                <div className="meter-fill" style={{ width: `${volume.current_score}%` }} />
-                            </div>
-                            <div className="meter-scale" aria-hidden="true">
-                                {VOLUME_TICKS.map((t) => <span key={t}>{t}</span>)}
-                            </div>
-                        </div>
-                        <p className="meter-note">{volume.interpretation}</p>
-
+                <Grid.Col span={{ base: 12, md: 4 }}>
+                    <Panel>
+                        <Group justify="space-between" mb="xs">
+                            <Title order={4}>Weekly volume</Title>
+                            <Badge variant="light" color={band.color}>
+                                {band.label}
+                            </Badge>
+                        </Group>
+                        <Group wrap="nowrap" gap="md">
+                            <RingProgress
+                                size={112}
+                                thickness={10}
+                                roundCaps
+                                sections={[{ value: volume.current_score, color: band.color }]}
+                                aria-label={`Volume score ${volume.current_score} of 100`}
+                                label={
+                                    <Text ta="center" fw={700} size="xl" className="tabular">
+                                        {volume.current_score}
+                                    </Text>
+                                }
+                            />
+                            <Text size="sm" c="dimmed">
+                                {volume.interpretation}
+                            </Text>
+                        </Group>
                         {weeks.length > 0 && (
-                            <div className="chart chart--short">
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <BarChart data={weeks} margin={CHART_MARGIN}>
-                                        <CartesianGrid vertical={false} stroke={chartTheme.grid} />
-                                        <XAxis dataKey="week" {...axisProps} tickFormatter={(w) => w.split('-')[1]} />
-                                        <YAxis {...axisProps} domain={[0, 100]} ticks={VOLUME_TICKS} width={48} />
-                                        <Tooltip content={<ChartTooltip describe={describeWeek} />} cursor={{ fill: chartTheme.grid }} />
-                                        <Bar dataKey="score" maxBarSize={28} isAnimationActive={false}>
-                                            {weeks.map((w, i) => (
-                                                <Cell key={w.week} fill={i === weeks.length - 1 ? chartTheme.signal : chartTheme.bar} />
-                                            ))}
-                                        </Bar>
-                                    </BarChart>
-                                </ResponsiveContainer>
-                            </div>
+                            <BarChart
+                                mt="md"
+                                h={150}
+                                data={weeks}
+                                dataKey="label"
+                                series={[{ name: 'score', label: 'Score', color: 'signal.5' }]}
+                                gridAxis="x"
+                                tickLine="none"
+                                maxBarWidth={24}
+                                yAxisProps={{ domain: [0, 100], ticks: [0, 50, 100], width: 32 }}
+                            />
                         )}
-                    </section>
-                )}
-            </div>
-        </>
+                    </Panel>
+                </Grid.Col>
+            </Grid>
+        </Stack>
     );
 }

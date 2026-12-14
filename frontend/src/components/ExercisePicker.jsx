@@ -1,19 +1,16 @@
+import { SegmentedControl } from '@mantine/core';
 import { EXERCISES } from '../exercises';
 
-export default function ExercisePicker({ value, onChange, labelKey = 'short' }) {
+export default function ExercisePicker({ value, onChange, labelKey = 'short', ...props }) {
     return (
-        <div className="segmented" role="group" aria-label="Exercise">
-            {EXERCISES.map((ex) => (
-                <button
-                    key={ex.id}
-                    type="button"
-                    className="segmented-option"
-                    aria-pressed={value === ex.id}
-                    onClick={() => onChange(ex.id)}
-                >
-                    {ex[labelKey]}
-                </button>
-            ))}
-        </div>
+        <SegmentedControl
+            aria-label="Exercise"
+            // md is the largest size whose three short labels fit a 360px phone.
+            size="md"
+            value={value}
+            onChange={onChange}
+            data={EXERCISES.map((ex) => ({ value: ex.id, label: ex[labelKey] }))}
+            {...props}
+        />
     );
 }

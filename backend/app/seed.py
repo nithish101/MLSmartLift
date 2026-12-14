@@ -56,6 +56,14 @@ DEMO_WORKOUTS: dict[str, list[tuple[float, int, int, int]]] = {
 }
 
 
+def seed_sets(reps: int, rir: int) -> list[tuple[int, int, int]]:
+    """(set_number, reps, rir) for one demo session's four sets.
+
+    Later sets lose a rep and gain a rep in reserve every two sets (fatigue).
+    """
+    return [(n, max(1, reps - (n - 1) // 2), min(4, rir + (n - 1) // 2)) for n in range(1, 5)]
+
+
 def seed(db: Session, model: RepModel | None, now: datetime | None = None) -> int:
     now = now or datetime.now(UTC)
     db.execute(delete(Prediction))
@@ -67,15 +75,9 @@ def seed(db: Session, model: RepModel | None, now: datetime | None = None) -> in
         for weight, reps, rir, days_ago in workouts:
             performed_at = now - timedelta(days=days_ago)
             workout = Workout(exercise=exercise, bodyweight=DEMO_BODYWEIGHT, created_at=performed_at)
-            # Four sets; later sets lose a rep and gain RIR every two sets (fatigue).
             workout.sets = [
-                WorkoutSet(
-                    set_number=n,
-                    weight=weight,
-                    reps=max(1, reps - (n - 1) // 2),
-                    rir=min(4, rir + (n - 1) // 2),
-                )
-                for n in range(1, 5)
+                WorkoutSet(set_number=n, weight=weight, reps=set_reps, rir=set_rir)
+                for n, set_reps, set_rir in seed_sets(reps, rir)
             ]
             db.add(workout)
             db.flush()
