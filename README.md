@@ -2,6 +2,10 @@
 
 SmartLift is a workout tracking app that uses machine learning to help you figure out what weight to lift next. I built it because I got tired of guessing whether I should go up in weight or stay where I am — so I trained a model to answer that for me.
 
+![SmartLift walkthrough: switching lifts on the progress dashboard, logging three squat sets, the AI Coach's next-session recommendation, and the How it works drawer](docs/demo.gif)
+
+<sub>Recorded from the production build with `npm run capture -- --demo` (also as [docs/demo.mp4](docs/demo.mp4)). The numbers come from the backend's seed workouts and a model trained by `app.ml.train`.</sub>
+
 ## What it does
 
 You log your workouts (exercise, weight, reps, how many reps you had left in the tank), and SmartLift uses a Gradient Boosting model to:
@@ -20,11 +24,13 @@ Right now it supports bench press, squat, and deadlift. The model was trained on
 |---|---|---|---|
 | ![Dashboard for bench press: estimated 1RM 195 lbs, up 11 lbs over 9 sessions, volume score 100, and the 1RM trend line](frontend/screenshots/dashboard.webp) | ![Log screen with three bench press sets of 155 lbs entered, reps and RIR per set](frontend/screenshots/log.webp) | ![AI Coach recommending 150 lbs for the next bench session: 6 expected reps at RIR 2, 86% model confidence, above the predicted vs actual reps chart](frontend/screenshots/ai_coach.webp) | ![How it works sheet explaining the gradient boosting model and its feature importance](frontend/screenshots/explainer.webp) |
 
-On desktop the tabs move into the header and the dashboard and AI Coach use two columns:
+On desktop the tabs move into the header and the dashboard and AI Coach use two columns. The app follows a dark theme by default, with a light theme one click away:
 
 ![Desktop dashboard: 1RM, change, volume score and sessions in one row, with the 1RM trend and weekly volume side by side](frontend/screenshots/desktop_dashboard.webp)
 
 ![Desktop AI Coach: the next-workout recommendation beside the predicted vs actual reps chart](frontend/screenshots/desktop_ai_coach.webp)
+
+![Desktop dashboard in the light theme](frontend/screenshots/desktop_dashboard_light.webp)
 
 ### Operations
 
@@ -208,6 +214,17 @@ npm install
 npm run dev
 ```
 
+The UI is built with [Mantine](https://mantine.dev) (components, charts and notifications) on a custom theme in `src/theme.js`: an orange `signal` accent, warm grays, Inter, and dark and light color schemes. [ADR 0004](docs/adr/0004-frontend-component-library.md) explains the choice.
+
+```bash
+npm run lint
+npm test                    # Vitest + Testing Library, no backend needed
+npm run capture             # rebuild the README screenshots (Puppeteer)
+npm run capture -- --demo   # also record docs/demo.gif and docs/demo.mp4 (needs ffmpeg)
+```
+
+The tests and the capture script answer API calls from `src/demo/demoData.json` through `src/demo/mockApi.js`, so they run without Postgres, Redis or MLflow. That file comes from the real backend: `scripts/make_demo_data.py` replays the seed workouts through the feature code and a freshly trained model. Regenerate it with `cd backend && uv run python ../frontend/scripts/make_demo_data.py`.
+
 ### Checks
 
 ```bash
@@ -247,10 +264,11 @@ Locust runs in its own container on the compose network (the `loadtest` profile)
 | Type check (mypy) | `mypy --strict` over `app/` and `loadtest/` |
 | Tests + coverage (pytest) | unit + integration tests against real Postgres, Redis and MLflow (testcontainers); fails under 70% coverage |
 | Migrations (alembic) | upgrade an empty database to head, `alembic check` (models match migrations), downgrade to base and upgrade again, exactly one head |
+| Frontend | ESLint, the Vitest suite, and a production `vite build` |
 | Docker build | the multi-stage runtime image builds, runs as uid 10001, contains no build tooling and imports the app; frontend image builds |
 | Load test gate (locust) | `backend/loadtest/run.sh` against the containerized stack; fails on p99, error-rate or throughput breach |
 
-Lint, types, tests and migrations run in parallel. The Docker build only runs if all four pass, and the load test gate only runs if the build passes. `main` is protected: all six checks must pass before a pull request can merge, and the rule applies to admins too.
+Lint, types, tests, migrations and the frontend job run in parallel. The Docker build only runs if all five pass, and the load test gate only runs if the build passes. `main` is protected: the build and load test checks, plus the four backend checks, must pass before a pull request can merge, and the rule applies to admins too. Because the Docker build waits on the frontend job, a frontend failure also blocks the merge.
 
 ## Configuration
 
@@ -308,15 +326,21 @@ backend/
     run.sh             run against the compose stack
     Dockerfile         Locust image for the compose "loadtest" service
 frontend/
+  scripts/
+    make_demo_data.py  demo API responses from the seed workouts and a trained model
+    capture.mjs        README screenshots and the demo recording (Puppeteer)
   src/
-    App.jsx            app shell: header, tab bar, explainer, toast
+    main.jsx           Mantine provider, theme and notifications
+    App.jsx            app shell: header, bottom tab bar, color scheme toggle, explainer
+    theme.js           Mantine theme: signal accent, warm grays, Inter
     api.js             API client
-    index.css          design tokens and all styles
-    theme.js           chart colors and axis settings shared by the Recharts charts
     exercises.js       supported exercises
-    hooks/             useExerciseData: per-exercise loading with stale-response guard
+    lib/               pure helpers: formatting, set math, volume bands, accuracy
+    hooks/             useExerciseData: per-exercise loading with retry and stale-response guard
     components/        WorkoutLogger, Dashboard, Recommendation, ModelExplainer,
-                       ExercisePicker, ChartTooltip, StatusMessage
+                       ExercisePicker, StatCard, PageHeader, StatusMessage
+    demo/              demo data and the mock API used by tests and the capture script
+    test/              Vitest setup and render helpers
 ```
 
 ## What I'd do next
