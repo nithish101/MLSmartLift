@@ -223,7 +223,9 @@ npm run capture             # rebuild the README screenshots (Puppeteer)
 npm run capture -- --demo   # also record docs/demo.gif and docs/demo.mp4 (needs ffmpeg)
 ```
 
-The tests and the capture script answer API calls from `src/demo/demoData.json` through `src/demo/mockApi.js`, so they run without Postgres, Redis or MLflow. That file comes from the real backend: `scripts/make_demo_data.py` replays the seed workouts through the feature code and a freshly trained model. Regenerate it with `cd backend && uv run python ../frontend/scripts/make_demo_data.py`.
+The tests and the capture script answer API calls from `src/demo/demoData.json` through `src/demo/mockApi.js`, so they run without Postgres, Redis or MLflow. That file comes from the real backend: `backend/scripts/make_demo_data.py` replays the seed workouts through the same feature and seed code the API uses and a freshly trained model, and records a few recovery cases that the mock API's tests check against. Regenerate it with `cd backend && uv run python -m scripts.make_demo_data`.
+
+Charts load in their own chunk after the first paint, and only the Mantine component styles the app uses are imported (`src/mantine.css`). In Docker, nginx serves the build gzipped, with hashed assets cached for a year and `index.html` revalidated on every load (`frontend/nginx.conf`).
 
 ### Checks
 
@@ -268,7 +270,7 @@ Locust runs in its own container on the compose network (the `loadtest` profile)
 | Docker build | the multi-stage runtime image builds, runs as uid 10001, contains no build tooling and imports the app; frontend image builds |
 | Load test gate (locust) | `backend/loadtest/run.sh` against the containerized stack; fails on p99, error-rate or throughput breach |
 
-Lint, types, tests, migrations and the frontend job run in parallel. The Docker build only runs if all five pass, and the load test gate only runs if the build passes. `main` is protected: the build and load test checks, plus the four backend checks, must pass before a pull request can merge, and the rule applies to admins too. Because the Docker build waits on the frontend job, a frontend failure also blocks the merge.
+Lint, types, tests, migrations and the frontend job run in parallel, and the load test gate only runs if the Docker build passes. `main` is protected: the four backend checks, the Docker build and the load test gate must pass before a pull request can merge, and the rule applies to admins too. The frontend job isn't a required check itself, so the Docker build always runs once the other jobs finish and fails straight away if any of them failed. A frontend failure therefore fails a required check and blocks the merge, instead of skipping the build, which branch protection would count as passing.
 
 ## Configuration
 
@@ -325,20 +327,27 @@ backend/
     check_results.py   performance gate
     run.sh             run against the compose stack
     Dockerfile         Locust image for the compose "loadtest" service
-frontend/
   scripts/
-    make_demo_data.py  demo API responses from the seed workouts and a trained model
+    make_demo_data.py  frontend demo data from the seed workouts and a trained model
+frontend/
+  Dockerfile           build stage -> nginx
+  nginx.conf           gzip, long cache for hashed assets, SPA fallback
+  scripts/
     capture.mjs        README screenshots and the demo recording (Puppeteer)
   src/
-    main.jsx           Mantine provider, theme and notifications
-    App.jsx            app shell: header, bottom tab bar, color scheme toggle, explainer
-    theme.js           Mantine theme: signal accent, warm grays, Inter
-    api.js             API client
+    main.jsx           Mantine provider and theme
+    mantine.css        the Mantine component styles the app uses
+    App.jsx            app shell: header, bottom tab bar, color scheme toggle,
+                       notifications, explainer, the selected lift
+    theme.js           Mantine theme: signal accent, warm grays, Inter, contrast settings
+    api.js             API client with timeouts; tells rejected input from an unreachable API
     exercises.js       supported exercises
-    lib/               pure helpers: formatting, set math, volume bands, accuracy
+    lib/               pure helpers: formatting, set math and validation, API limits,
+                       volume bands, accuracy
     hooks/             useExerciseData: per-exercise loading with retry and stale-response guard
     components/        WorkoutLogger, Dashboard, Recommendation, ModelExplainer,
-                       ExercisePicker, StatCard, PageHeader, StatusMessage
+                       ExercisePicker, StatCard, PageHeader, StatusMessage, Panel,
+                       LazyChart (charts loaded after first paint)
     demo/              demo data and the mock API used by tests and the capture script
     test/              Vitest setup and render helpers
 ```

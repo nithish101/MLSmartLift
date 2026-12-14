@@ -36,7 +36,7 @@ App-specific styles live in CSS modules (`App.module.css`). The old global style
 
 ## Consequences
 
-- The bundle grows. Vendor code is split into `react`, `mantine`, `charts`, `icons` and `vendor` chunks, so the largest chunk is about 340 kB (94 kB gzipped) and these chunks stay cached across app releases.
+- The bundle grows, so three things keep the first load close to what it was before Mantine. Charts (Recharts) load in their own chunk after the first paint. Only the component styles the app uses are imported (`src/mantine.css`), which brings the CSS to about 21 kB gzipped. React and Mantine sit in their own chunks, so they stay cached across app releases. JavaScript needed for the first paint is about 174 kB gzipped; the charts chunk adds about 120 kB once it loads. A new Mantine component needs its stylesheet added to `src/mantine.css`.
 - Components come with labelled inputs, keyboard support and focus management, and the tests query by role and label to keep it that way.
 - Mantine's major versions have needed migration work before. Upgrades should be their own pull requests.
 - jsdom lacks `matchMedia` and `ResizeObserver`, which Mantine uses, so the test setup stubs them (`src/test/setup.js`).
