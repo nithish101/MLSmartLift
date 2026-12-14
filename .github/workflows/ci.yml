@@ -163,7 +163,8 @@ jobs:
         run: |
           docker image ls smartlift-api:ci --format '{{.Repository}}:{{.Tag}} {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
           test "$(docker run --rm smartlift-api:ci id -u)" = "10001"
-          ! docker run --rm smartlift-api:ci sh -c 'command -v uv'
+          # A negated command (! cmd) can't fail a bash -e step, so test explicitly.
+          if docker run --rm smartlift-api:ci sh -c 'command -v uv'; then echo "uv is in the runtime image"; exit 1; fi
           docker run --rm smartlift-api:ci python -c "import app.main"
       - name: Image ships exactly the app source in this commit
         run: |
@@ -204,7 +205,7 @@ jobs:
           curl -fsS -o /dev/null -D root.h localhost:5173/
           grep -qi '^cache-control: no-cache' root.h
           grep -qi '^x-frame-options: deny' root.h
-          ! grep -qi '^server: .*[0-9]' root.h
+          if grep -qi '^server: .*[0-9]' root.h; then echo "nginx sends its version"; exit 1; fi
           # A deep link gets the app; a missing asset is a real 404.
           curl -fsS localhost:5173/some/deep/link | grep -q '<div id="root">'
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:5173/assets/missing.js)" = "404"
