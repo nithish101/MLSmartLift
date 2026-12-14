@@ -5,10 +5,12 @@ The frontend tests and the screenshot/demo recorder serve these responses in
 place of the API, so they need no Postgres, Redis or MLflow. Rather than
 hand-writing numbers, this script runs the backend's own code: the seed
 workouts from app.seed, a model trained by app.ml.train on the synthetic
-dataset, and the same feature, 1RM, volume, recommendation and alert logic
-the endpoints use. It also records recovery estimates for a few sample
-workouts, which the frontend tests use to check the mock API's copy of the
-recovery formula against this one.
+dataset, and the same report, recommendation and alert code the endpoints use.
+
+It also records the API's input limits and recovery estimates for a few
+sample workouts. The frontend tests check its copies against them, and
+tests/unit/test_demo_data.py checks them against the backend, so a change
+on either side fails until this script is run again.
 
     cd backend && uv run python -m scripts.make_demo_data
 """
@@ -17,21 +19,17 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from app.features import (
-    ModelInput,
-    SessionSummary,
-    calculate_volume_score,
-    compute_context,
-    interpret_volume_score,
-    to_frame,
-)
+from app.features import ModelInput, SessionSummary, compute_context, to_frame
 from app.ml import predictor
 from app.ml.generate_data import generate_dataset
 from app.ml.train import train
+from app.reports import LoggedSet, best_1rm_per_day, volume_summary
+from app.schemas import SetLog, WorkoutCreate
 from app.seed import DEMO_BODYWEIGHT, DEMO_WORKOUTS, seed_sets
 
 # Fixed so the generated file (and the screenshots made from it) are reproducible.
@@ -39,7 +37,8 @@ NOW = datetime(2026, 10, 9, 18, 0, tzinfo=UTC)
 OUT = Path(__file__).resolve().parents[2] / "frontend" / "src" / "demo" / "demoData.json"
 
 # (exercise, RIR of each set) for the recovery cross-check: the usual case,
-# both clamps, failure sets, and a single easy set.
+# the 72-hour cap, failure sets, and a single easy set. The 24-hour floor
+# can't be reached: the shortest base time is 36 hours.
 RECOVERY_CASES: list[tuple[str, list[int]]] = [
     ("squat", [2, 2]),
     ("bench_press", [3, 3, 4, 4]),
@@ -66,34 +65,21 @@ def build_exercise(model: Model, exercise: str) -> dict[str, Any]:
         sets = [{"set_number": n, "reps": r, "rir": i, "weight": weight} for n, r, i in seed_sets(reps, rir)]
         sessions.append({"performed_at": performed_at, "weight": weight, "reps": reps, "rir": rir, "sets": sets})
 
-    # /progress: best estimated 1RM per day.
-    progress: list[dict[str, Any]] = []
-    for s in sessions:
-        best: dict[str, Any] | None = None
-        for st in s["sets"]:
-            e1rm = predictor.estimate_1rm(st["weight"], st["reps"], st["rir"])
-            if best is None or e1rm > best["estimated_1rm"]:
-                best = {
-                    "date": s["performed_at"].date().isoformat(),
-                    "estimated_1rm": e1rm,
-                    "weight": st["weight"],
-                    "reps": st["reps"],
-                    "rir": st["rir"],
-                    "exercise": exercise,
-                }
-        assert best is not None
-        progress.append(best)
+    # /progress
+    logged = (
+        LoggedSet(performed_at=s["performed_at"], weight=st["weight"], reps=st["reps"], rir=st["rir"])
+        for s in sessions
+        for st in s["sets"]
+    )
+    progress = [{**asdict(b), "exercise": exercise} for b in best_1rm_per_day(logged)]
 
     # /volume-score
-    recent_rirs = [st["rir"] for s in sessions[-5:] for st in s["sets"]][-20:]
-    current = calculate_volume_score(recent_rirs, frequency=3, exercise=exercise)
-    weeks: dict[str, list[int]] = {}
-    for s in sessions:
-        weeks.setdefault(s["performed_at"].strftime("%Y-W%U"), []).extend(st["rir"] for st in s["sets"])
-    weekly = [
-        {"week": week, "score": calculate_volume_score(rirs, 3, exercise)} for week, rirs in sorted(weeks.items())
-    ]
-    volume = {"current_score": current, "interpretation": interpret_volume_score(current), "weekly_scores": weekly[-8:]}
+    summary = volume_summary([(s["performed_at"], [st["rir"] for st in s["sets"]]) for s in sessions], exercise)
+    volume = {
+        "current_score": summary.current_score,
+        "interpretation": summary.interpretation,
+        "weekly_scores": [{"week": week, "score": score} for week, score in summary.weekly_scores],
+    }
 
     # /predicted-vs-actual: app.seed predicts each session's top set without history features.
     pva: list[dict[str, Any]] = []
@@ -135,6 +121,20 @@ def build_exercise(model: Model, exercise: str) -> dict[str, Any]:
     }
 
 
+def api_limits() -> dict[str, Any]:
+    """The workout input bounds from the request schemas, for the frontend's copy in lib/limits.js."""
+    workout = WorkoutCreate.model_json_schema()["properties"]
+    one_set = SetLog.model_json_schema()["properties"]
+    return {
+        # The weight minimum is exclusive: it must be above 0.
+        "weight": {"min": one_set["weight"]["exclusiveMinimum"], "max": one_set["weight"]["maximum"]},
+        "reps": {"min": one_set["reps"]["minimum"], "max": one_set["reps"]["maximum"]},
+        "rir": {"min": one_set["rir"]["minimum"], "max": one_set["rir"]["maximum"]},
+        "bodyweight": {"min": workout["bodyweight"]["minimum"], "max": workout["bodyweight"]["maximum"]},
+        "maxSets": workout["sets"]["maxItems"],
+    }
+
+
 def main() -> None:
     result = train(generate_dataset())
     model = Model(result.pipeline)
@@ -143,6 +143,7 @@ def main() -> None:
         "generatedFrom": "backend app.seed demo workouts and a model trained by app.ml.train",
         "metrics": metrics,
         "exercises": {exercise: build_exercise(model, exercise) for exercise in DEMO_WORKOUTS},
+        "apiLimits": api_limits(),
         "recoveryCases": [
             {"exercise": exercise, "rirs": rirs, "expected": predictor.estimate_recovery_time(rirs, exercise)}
             for exercise, rirs in RECOVERY_CASES

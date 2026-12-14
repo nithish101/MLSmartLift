@@ -473,6 +473,25 @@
       "alerts": []
     }
   },
+  "apiLimits": {
+    "weight": {
+      "min": 0,
+      "max": 1500
+    },
+    "reps": {
+      "min": 1,
+      "max": 30
+    },
+    "rir": {
+      "min": -1,
+      "max": 4
+    },
+    "bodyweight": {
+      "min": 50,
+      "max": 700
+    },
+    "maxSets": 20
+  },
   "recoveryCases": [
     {
       "exercise": "squat",
