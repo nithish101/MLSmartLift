@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import WorkoutLogger from '../WorkoutLogger';
 import { LIMITS } from '../../lib/limits';
 import { WithLift, mockApi, postedBody, render } from '../../test/render';
@@ -93,6 +93,26 @@ describe('WorkoutLogger', () => {
         expect(screen.getByLabelText('Set 1 weight')).toHaveValue('101');
         expect(screen.getByLabelText('Set 2 weight')).toHaveValue('102');
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument());
+    });
+
+    it('gives a late second removal its own time to undo', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const { user } = render(<WithLift page={WorkoutLogger} />, {
+                userOptions: { advanceTimers: vi.advanceTimersByTime },
+            });
+            await fillSet(user, 1, 101, 5);
+            await fillSet(user, 2, 102, 6);
+
+            await user.click(screen.getByRole('button', { name: 'Remove set 1' }));
+            await act(() => vi.advanceTimersByTimeAsync(7000));
+            await user.click(screen.getByRole('button', { name: 'Remove set 1' }));
+            // Past the first offer's 8 seconds, inside the second's.
+            await act(() => vi.advanceTimersByTimeAsync(4000));
+            expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('does not remove the last remaining set', async () => {
@@ -221,6 +241,17 @@ describe('WorkoutLogger', () => {
         const alert = await screen.findByRole('alert');
         expect(alert).toHaveTextContent('most likely saved');
         expect(alert).not.toHaveTextContent('try again');
+    });
+
+    it('treats a save as done even when the reply has no recovery estimate', async () => {
+        vi.spyOn(window, 'fetch').mockResolvedValue(new Response('null', { status: 201 }));
+        const { user } = render(<WithLift page={WorkoutLogger} />);
+
+        await fillSet(user, 1, 135, 8);
+        await user.click(screen.getByRole('button', { name: 'Log workout' }));
+
+        expect(await screen.findByText('Workout logged')).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
     it('clears an old confirmation when the next save fails', async () => {

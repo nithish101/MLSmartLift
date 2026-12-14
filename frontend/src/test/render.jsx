@@ -11,8 +11,8 @@ import demoData from '../demo/demoData.json';
 import { handleApiRequest } from '../demo/mockApi';
 
 // App renders its own <Notifications />; pages tested alone need one from the wrapper.
-export function render(ui, { withNotifications = true } = {}) {
-    const user = userEvent.setup();
+export function render(ui, { withNotifications = true, userOptions } = {}) {
+    const user = userEvent.setup(userOptions);
     const result = rtlRender(ui, {
         wrapper: ({ children }) => (
             // StrictMode as in main.jsx, so effects run twice like they do in development.

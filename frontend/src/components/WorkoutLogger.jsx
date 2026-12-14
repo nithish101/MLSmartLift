@@ -62,14 +62,12 @@ const SUBMIT_ERRORS = {
 };
 
 function submitError(err) {
+    if (err.answerLost) return SUBMIT_ERRORS.answerLost;
     if (err.timedOut) return SUBMIT_ERRORS.timedOut;
     if (err.isRejected) return SUBMIT_ERRORS.rejected;
-    if (err.answerLost) return SUBMIT_ERRORS.answerLost;
     if (err.isServerError) return SUBMIT_ERRORS.server;
     return SUBMIT_ERRORS.unreachable;
 }
-
-const UNDO_TOAST_ID = 'remove-set-undo';
 
 // The RIR field is narrow on a phone, so it shows "Fail"; the list spells it out.
 const RIR_OPTION_TEXT = { '-1': 'Failure (missed a rep)' };
@@ -85,10 +83,11 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
     // The last saved workout's lift and recovery estimate.
     const [lastLogged, setLastLogged] = useState(null);
 
-    const volume = sessionVolume(sets);
     const errors = workoutErrors(bodyweight, sets);
     // Complete and within the API's limits, so it will be saved as typed.
-    const completeCount = sets.filter((set, i) => isComplete(set) && !errors.sets[i].weight && !errors.sets[i].reps).length;
+    const validSets = sets.filter((set, i) => isComplete(set) && !errors.sets[i].weight && !errors.sets[i].reps);
+    const completeCount = validSets.length;
+    const volume = sessionVolume(validSets);
     // Before the first submit, only flag values that are out of range, not
     // fields that are still empty.
     const shown = showErrors ? errors : workoutErrors(bodyweight, sets, { missing: false });
@@ -96,39 +95,58 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
 
     const addSet = () => setSets((prev) => (prev.length >= LIMITS.maxSets ? prev : [...prev, nextSet(prev)]));
 
-    // The undo toast only makes sense on this page and for this draft.
-    useEffect(() => () => notifications.hide(UNDO_TOAST_ID), []);
-
-    // Sets removed while the Undo offer is open, newest last. Undo puts back
+    // Sets removed while an Undo offer is open, newest last. Undo puts back
     // the newest; undoing in reverse order puts each one back where it was.
     const removedRef = useRef([]);
+    // Each offer gets its own id and a fresh 8 seconds; Mantine's update()
+    // would keep the first offer's timer.
+    const toastRef = useRef({ seq: 0, id: null });
 
-    const undoMessage = () => {
+    const hideUndo = () => {
+        if (toastRef.current.id) notifications.hide(toastRef.current.id);
+    };
+
+    const showUndo = () => {
+        const previous = toastRef.current.id;
+        toastRef.current.seq += 1;
+        const id = `remove-set-undo-${toastRef.current.seq}`;
+        toastRef.current.id = id;
+        if (previous) notifications.hide(previous);
         const removed = removedRef.current;
         const latest = removed[removed.length - 1];
-        return (
-            <Group justify="space-between" wrap="nowrap">
-                <Text size="sm">
-                    Set {latest.index + 1} removed
-                    {removed.length > 1 && ` (${removed.length} to undo)`}
-                </Text>
-                <Button size="sm" variant="subtle" onClick={undoRemove}>
-                    Undo
-                </Button>
-            </Group>
-        );
+        notifications.show({
+            id,
+            autoClose: 8000,
+            // Only the offer on screen owns the list; replaced offers leave it alone.
+            onClose: () => {
+                if (toastRef.current.id !== id) return;
+                toastRef.current.id = null;
+                removedRef.current = [];
+            },
+            message: (
+                <Group justify="space-between" wrap="nowrap">
+                    <Text size="sm">
+                        Set {latest.index + 1} removed
+                        {removed.length > 1 && ` (${removed.length} to undo)`}
+                    </Text>
+                    <Button size="sm" variant="subtle" onClick={undoRemove}>
+                        Undo
+                    </Button>
+                </Group>
+            ),
+        });
     };
 
     const undoRemove = () => {
         const latest = removedRef.current.pop();
         if (!latest) return;
         setSets((prev) => [...prev.slice(0, latest.index), latest.set, ...prev.slice(latest.index)]);
-        if (removedRef.current.length) {
-            notifications.update({ id: UNDO_TOAST_ID, message: undoMessage() });
-        } else {
-            notifications.hide(UNDO_TOAST_ID);
-        }
+        if (removedRef.current.length) showUndo();
+        else hideUndo();
     };
+
+    // The undo offer only makes sense on this page and for this draft.
+    useEffect(() => () => hideUndo(), []);
 
     const removeSet = (index) => {
         if (sets.length <= 1) return;
@@ -138,22 +156,9 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
         // sit under the focus; a second Enter would delete another set.
         addSetRef.current?.focus();
         if (!isTouched(removed)) return;
-        // Deleting is one tap on a small screen, so offer a way back. A second
-        // removal while the offer is open updates it rather than opening
-        // another (Mantine ignores a second show() with the same id).
-        const offerOpen = removedRef.current.length > 0;
+        // Deleting is one tap on a small screen, so offer a way back.
         removedRef.current.push({ index, set: removed });
-        const toast = { id: UNDO_TOAST_ID, autoClose: 8000, message: undoMessage() };
-        if (offerOpen) {
-            notifications.update(toast);
-        } else {
-            notifications.show({
-                ...toast,
-                onClose: () => {
-                    removedRef.current = [];
-                },
-            });
-        }
+        showUndo();
     };
 
     const updateSet = (index, field, value) =>
@@ -169,18 +174,21 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
         setSubmitting(true);
         setError(null);
         setLastLogged(null);
+        let result;
         try {
-            const result = await api.createWorkout(toWorkoutPayload(exercise, bodyweight, sets));
-            notifications.hide(UNDO_TOAST_ID);
-            setLastLogged({ exercise, count: sets.filter(isTouched).length, recovery: result.recovery });
-            clearSets();
-            setShowErrors(false);
+            result = await api.createWorkout(toWorkoutPayload(exercise, bodyweight, sets));
         } catch (err) {
             console.error('Failed to log workout:', err);
             setError(submitError(err));
+            return;
         } finally {
             setSubmitting(false);
         }
+        // Saved. Nothing below may report the save as failed.
+        hideUndo();
+        setLastLogged({ exercise, count: sets.filter(isTouched).length, recovery: result?.recovery });
+        clearSets();
+        setShowErrors(false);
     };
 
     return (
@@ -249,7 +257,10 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
                     >
                         <Table.Thead>
                             <Table.Tr>
-                                <Table.Th w={24}>Set</Table.Th>
+                                <Table.Th w={24}>
+                                    <span aria-hidden="true">#</span>
+                                    <VisuallyHidden>Set</VisuallyHidden>
+                                </Table.Th>
                                 <Table.Th>Weight (lbs)</Table.Th>
                                 <Table.Th w={56}>Reps</Table.Th>
                                 <Table.Th w={72}>RIR</Table.Th>
@@ -346,8 +357,9 @@ export default function WorkoutLogger({ exercise, onExerciseChange, draft }) {
                         icon={<IconCircleCheck size={20} />}
                         title="Workout logged"
                     >
-                        {lastLogged.count} {lastLogged.count === 1 ? 'set' : 'sets'} saved. Rest about{' '}
-                        {lastLogged.recovery.recovery_estimate} before your next {exerciseLabel} session.
+                        {lastLogged.count} {lastLogged.count === 1 ? 'set' : 'sets'} saved.
+                        {lastLogged.recovery?.recovery_estimate &&
+                            ` Rest about ${lastLogged.recovery.recovery_estimate} before your next ${exerciseLabel} session.`}
                     </Alert>
                 )}
 
