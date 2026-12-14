@@ -21,21 +21,36 @@ export class ApiError extends Error {
     // The server was reached but failed (5xx), or answered with something
     // that isn't the API's JSON.
     get isServerError() {
-        return this.status >= 500 || (this.status > 0 && this.status < 400);
+        return this.status >= 500 || (this.status >= 300 && this.status < 400);
+    }
+
+    // The server said yes (2xx) but its answer didn't arrive whole, so a
+    // write it acknowledged has still happened.
+    get answerLost() {
+        return this.status >= 200 && this.status < 300;
     }
 }
 
 // AbortSignal.timeout isn't in every browser the app might meet, so fall
-// back to an AbortController and a timer. Returns the signal and a cleanup.
+// back to an AbortController and a timer. Some of those browsers also drop
+// the abort reason, so the fallback records the timeout itself. Returns the
+// signal, whether it fired for the timeout, and a cleanup.
 function timeoutSignal(ms) {
-    if (typeof AbortSignal.timeout === 'function') return { signal: AbortSignal.timeout(ms), clear: () => {} };
+    if (typeof AbortSignal.timeout === 'function') {
+        const signal = AbortSignal.timeout(ms);
+        return { signal, timedOut: () => signal.reason?.name === 'TimeoutError', clear: () => {} };
+    }
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), ms);
-    return { signal: controller.signal, clear: () => clearTimeout(timer) };
+    let fired = false;
+    const timer = setTimeout(() => {
+        fired = true;
+        controller.abort(new DOMException('Timed out', 'TimeoutError'));
+    }, ms);
+    return { signal: controller.signal, timedOut: () => fired, clear: () => clearTimeout(timer) };
 }
 
 async function fetchJSON(url, { body, method = 'GET' } = {}) {
-    const { signal, clear } = timeoutSignal(TIMEOUT_MS);
+    const { signal, timedOut: didTimeOut, clear } = timeoutSignal(TIMEOUT_MS);
     try {
         let res;
         try {
@@ -49,14 +64,18 @@ async function fetchJSON(url, { body, method = 'GET' } = {}) {
                 signal,
             });
         } catch (err) {
-            const timedOut = err?.name === 'TimeoutError' || signal.reason?.name === 'TimeoutError';
+            const timedOut = err?.name === 'TimeoutError' || didTimeOut();
             throw new ApiError(0, timedOut ? 'Request timed out' : `Request failed: ${err.message}`, { timedOut });
         }
         if (!res.ok) throw new ApiError(res.status, `API error: ${res.status}`);
         try {
             return await res.json();
-        } catch {
-            // A captive portal or proxy page instead of the API's JSON.
+        } catch (err) {
+            // The timeout also covers reading the body.
+            if (err?.name === 'TimeoutError' || didTimeOut()) {
+                throw new ApiError(res.status, 'The response timed out', { timedOut: true });
+            }
+            // A cut-off body, or a captive portal or proxy page instead of the API's JSON.
             throw new ApiError(res.status, 'The response was not JSON');
         }
     } finally {

@@ -42,11 +42,17 @@ describe('api', () => {
         expect(err).toMatchObject({ status: 503, isRejected: false, isServerError: true, timedOut: false });
     });
 
-    it('marks a response that is not JSON as a server error', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('<html>Sign in to Wi-Fi</html>', { status: 200 }))));
+    it('marks an error page that is not JSON as a server error', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('<html>Bad gateway</html>', { status: 502 }))));
         const err = await failure(api.getProgress('squat'));
+        expect(err).toMatchObject({ status: 502, isServerError: true, answerLost: false });
+    });
+
+    it('marks a 2xx whose body is not JSON as an answer lost, not a server error', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('<html>Sign in to Wi-Fi</html>', { status: 200 }))));
+        const err = await failure(api.createWorkout({}));
         expect(err).toBeInstanceOf(ApiError);
-        expect(err.isServerError).toBe(true);
+        expect(err).toMatchObject({ status: 200, answerLost: true, isServerError: false, timedOut: false });
     });
 
     it('reports a network failure as status 0', async () => {
@@ -67,6 +73,44 @@ describe('api', () => {
         const pending = failure(api.createWorkout({}));
         await vi.advanceTimersByTimeAsync(10_000);
         expect(await pending).toMatchObject({ status: 0, timedOut: true });
+    });
+
+    it('times out a body that stops arriving after the status line', async () => {
+        vi.useFakeTimers();
+        vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+            const controller = new AbortController();
+            setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), ms);
+            return controller.signal;
+        });
+        const stalledBody = (_url, { signal }) =>
+            Promise.resolve({
+                ok: true,
+                status: 201,
+                json: () => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
+            });
+        vi.stubGlobal('fetch', vi.fn(stalledBody));
+        const pending = failure(api.createWorkout({}));
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(await pending).toMatchObject({ status: 201, timedOut: true });
+    });
+
+    it('still times out where AbortSignal.timeout is missing and the abort reason is dropped', async () => {
+        vi.useFakeTimers();
+        const original = AbortSignal.timeout;
+        AbortSignal.timeout = undefined;
+        try {
+            // Older browsers reject with a plain AbortError and no reason.
+            const oldBrowserFetch = (_url, { signal }) =>
+                new Promise((_, reject) =>
+                    signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))),
+                );
+            vi.stubGlobal('fetch', vi.fn(oldBrowserFetch));
+            const pending = failure(api.getProgress('squat'));
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(await pending).toMatchObject({ status: 0, timedOut: true });
+        } finally {
+            AbortSignal.timeout = original;
+        }
     });
 
     it('still times out where AbortSignal.timeout is missing', async () => {
