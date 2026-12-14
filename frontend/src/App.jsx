@@ -73,6 +73,8 @@ export default function App() {
         setRefreshKey((k) => k + 1);
     };
 
+    const goToLog = () => setActiveTab('log');
+
 
     return (
         <AppShell
@@ -133,7 +135,7 @@ export default function App() {
             <AppShell.Main>
                 <Container size="lg" py="md">
                     {activeTab === 'log' && <WorkoutLogger onWorkoutLogged={handleWorkoutLogged} />}
-                    {activeTab === 'dashboard' && <Dashboard key={refreshKey} />}
+                    {activeTab === 'dashboard' && <Dashboard key={refreshKey} onLogWorkout={goToLog} />}
                     {activeTab === 'ai' && <Recommendation key={refreshKey} />}
                 </Container>
             </AppShell.Main>
