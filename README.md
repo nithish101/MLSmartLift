@@ -305,6 +305,7 @@ backend/
     schemas.py         request/response schemas
     features.py        feature validation and history-derived features
     repository.py      database queries
+    reports.py         progress and volume summaries (shared with the demo data script)
     model_service.py   loads the Production model from MLflow, hot-swaps on promotion
     registry.py        stage lookup/promotion + `python -m app.registry`
     inference.py       cached predictions and cached feature lookups
@@ -332,6 +333,7 @@ backend/
 frontend/
   Dockerfile           build stage -> nginx
   nginx.conf           gzip, long cache for hashed assets, SPA fallback
+  security-headers.conf  response headers every location includes
   scripts/
     capture.mjs        README screenshots and the demo recording (Puppeteer)
   src/
@@ -340,14 +342,16 @@ frontend/
     App.jsx            app shell: header, bottom tab bar, color scheme toggle,
                        notifications, explainer, the selected lift
     theme.js           Mantine theme: signal accent, warm grays, Inter, contrast settings
-    api.js             API client with timeouts; tells rejected input from an unreachable API
+    api.js             API client with timeouts; tells rejected input, server errors,
+                       timeouts, lost replies and an unreachable API apart
     exercises.js       supported exercises
     lib/               pure helpers: formatting, set math and validation, API limits,
                        volume bands, accuracy
-    hooks/             useExerciseData: per-exercise loading with retry and stale-response guard
+    hooks/             useExerciseData: per-exercise loading with retry and stale-response guard;
+                       useWorkoutDraft: the unsaved workout, kept across tabs and reloads
     components/        WorkoutLogger, Dashboard, Recommendation, ModelExplainer,
                        ExercisePicker, StatCard, PageHeader, StatusMessage, Panel,
-                       LazyChart (charts loaded after first paint)
+                       LazyChart (charts loaded after first paint, with a reload if they fail)
     demo/              demo data and the mock API used by tests and the capture script
     test/              Vitest setup and render helpers
 ```
