@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import Recommendation from '../Recommendation';
-import { demoData, mockApi, render } from '../../test/render';
+import { WithLift, demoData, mockApi, render } from '../../test/render';
 
 describe('Recommendation', () => {
     it("shows next session's target and how accurate the model has been", async () => {
         mockApi();
-        render(<Recommendation />);
+        render(<WithLift page={Recommendation} />);
 
         const rec = demoData.exercises.bench_press.recommendation;
         expect(await screen.findByTestId('recommended-weight')).toHaveTextContent(String(rec.recommended_weight));
@@ -31,7 +31,7 @@ describe('Recommendation', () => {
             }
             return new Response(JSON.stringify(body), { status: 200 });
         });
-        render(<Recommendation />);
+        render(<WithLift page={Recommendation} />);
 
         expect(await screen.findByText('Progression alerts')).toBeInTheDocument();
         expect(screen.getByText('Warning')).toBeInTheDocument();

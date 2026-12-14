@@ -10,6 +10,7 @@ import {
     Stack,
     Text,
     Title,
+    useMantineTheme,
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 
@@ -43,14 +44,15 @@ function Section({ title, children }) {
 }
 
 export default function ModelExplainer({ opened, onClose }) {
-    const isDesktop = useMediaQuery('(min-width: 48em)', true, { getInitialValueInEffect: false });
+    const theme = useMantineTheme();
+    const isWide = useMediaQuery(`(min-width: ${theme.breakpoints.sm})`, true, { getInitialValueInEffect: false });
 
     return (
         <Drawer
             opened={opened}
             onClose={onClose}
-            position={isDesktop ? 'right' : 'bottom'}
-            size={isDesktop ? 'lg' : '90%'}
+            position={isWide ? 'right' : 'bottom'}
+            size={isWide ? 'lg' : '90%'}
             title={<Text fw={700} size="lg">How SmartLift works</Text>}
             padding="lg"
         >

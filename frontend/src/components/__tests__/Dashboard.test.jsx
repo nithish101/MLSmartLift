@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import Dashboard from '../Dashboard';
-import { demoData, mockApi, render } from '../../test/render';
+import { WithLift, demoData, mockApi, render } from '../../test/render';
 
 function statValue(label) {
     // StatCard renders the label, then the value, inside the same Paper.
@@ -12,7 +12,7 @@ function statValue(label) {
 describe('Dashboard', () => {
     it('shows the headline numbers from the progress series', async () => {
         mockApi();
-        render(<Dashboard />);
+        render(<WithLift page={Dashboard} />);
 
         expect(screen.getByRole('status', { name: 'Loading dashboard' })).toBeInTheDocument();
         await screen.findByText('Estimated 1RM');
@@ -26,7 +26,7 @@ describe('Dashboard', () => {
 
     it('loads the selected lift', async () => {
         const fetchSpy = mockApi();
-        const { user } = render(<Dashboard />);
+        const { user } = render(<WithLift page={Dashboard} />);
         await screen.findByText('Estimated 1RM');
 
         await user.click(screen.getByRole('radio', { name: 'Squat' }));
@@ -42,9 +42,9 @@ describe('Dashboard', () => {
     it('offers a retry when the API is down', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         mockApi({ fail: true });
-        const { user } = render(<Dashboard />);
+        const { user } = render(<WithLift page={Dashboard} />);
 
-        expect(await screen.findByText("Couldn't reach the SmartLift API")).toBeInTheDocument();
+        expect(await screen.findByText("Couldn't load your training data")).toBeInTheDocument();
 
         mockApi();
         await user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -59,7 +59,7 @@ describe('Dashboard', () => {
             return new Response(JSON.stringify(body), { status: 200 });
         });
         const onLogWorkout = vi.fn();
-        const { user } = render(<Dashboard onLogWorkout={onLogWorkout} />);
+        const { user } = render(<WithLift page={Dashboard} onLogWorkout={onLogWorkout} />);
 
         expect(await screen.findByText('No sessions yet')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Log a workout' }));

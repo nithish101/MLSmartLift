@@ -11,7 +11,7 @@ function bottomNav() {
 describe('App', () => {
     it('opens on the dashboard and switches sections', async () => {
         mockApi();
-        const { user } = render(<App />);
+        const { user } = render(<App />, { withNotifications: false });
 
         expect(await screen.findByRole('heading', { name: 'Progress' })).toBeInTheDocument();
         expect(bottomNav().getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
@@ -23,9 +23,9 @@ describe('App', () => {
         expect(screen.getByRole('heading', { name: 'Log workout' })).toBeInTheDocument();
     });
 
-    it('confirms a logged workout with a notification', async () => {
+    it('confirms a logged workout', async () => {
         mockApi();
-        const { user } = render(<App />);
+        const { user } = render(<App />, { withNotifications: false });
         await user.click(bottomNav().getByRole('button', { name: 'Log' }));
 
         await user.type(screen.getByLabelText('Set 1 weight'), '135');
@@ -35,9 +35,24 @@ describe('App', () => {
         expect(await screen.findByText('Workout logged')).toBeInTheDocument();
     });
 
+    it('keeps the chosen lift across sections', async () => {
+        const fetchSpy = mockApi();
+        const { user } = render(<App />, { withNotifications: false });
+        await screen.findByRole('heading', { name: 'Progress' });
+
+        await user.click(screen.getByRole('radio', { name: 'Squat' }));
+        await user.click(bottomNav().getByRole('button', { name: 'AI Coach' }));
+        await screen.findByTestId('recommended-weight');
+
+        expect(screen.getByRole('radio', { name: 'Squat' })).toBeChecked();
+        const urls = fetchSpy.mock.calls.map(([url]) => String(url));
+        expect(urls.some((u) => u.includes('/recommendation/squat'))).toBe(true);
+        expect(urls.some((u) => u.includes('/recommendation/bench_press'))).toBe(false);
+    });
+
     it('explains the model in a drawer', async () => {
         mockApi();
-        const { user } = render(<App />);
+        const { user } = render(<App />, { withNotifications: false });
         await user.click(screen.getAllByRole('button', { name: /How it works/ })[0]);
 
         const drawer = await screen.findByRole('dialog');
@@ -47,7 +62,7 @@ describe('App', () => {
 
     it('toggles the color scheme', async () => {
         mockApi();
-        const { user } = render(<App />);
+        const { user } = render(<App />, { withNotifications: false });
 
         await user.click(screen.getByRole('button', { name: 'Switch to light mode' }));
         expect(screen.getByRole('button', { name: 'Switch to dark mode' })).toBeInTheDocument();

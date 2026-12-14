@@ -15,9 +15,12 @@ import {
     Title,
     VisuallyHidden,
 } from '@mantine/core';
-import { IconAlertCircle, IconClockHour4, IconPlus, IconTrash } from '@tabler/icons-react';
+import { notifications } from '@mantine/notifications';
+import { IconAlertCircle, IconCircleCheck, IconPlus, IconTrash } from '@tabler/icons-react';
 import { api } from '../api';
+import { EXERCISES } from '../exercises';
 import { formatLbs } from '../lib/format';
+import { LIMITS } from '../lib/limits';
 import {
     DEFAULT_BODYWEIGHT,
     RIR_OPTIONS,
@@ -26,43 +29,87 @@ import {
     nextSet,
     sessionVolume,
     toWorkoutPayload,
+    workoutErrors,
 } from '../lib/sets';
 import ExercisePicker from './ExercisePicker';
 import PageHeader from './PageHeader';
+import classes from './WorkoutLogger.module.css';
 
-export default function WorkoutLogger({ onWorkoutLogged }) {
-    const [exercise, setExercise] = useState('bench_press');
+const SUBMIT_ERRORS = {
+    rejected: {
+        title: "SmartLift didn't accept that workout",
+        body: 'One of the values is outside what SmartLift can log. Check the sets and try again.',
+    },
+    unreachable: {
+        title: "The workout wasn't saved",
+        body: "Couldn't connect to SmartLift. Check your connection and try again. Your sets are still here.",
+    },
+};
+
+export default function WorkoutLogger({ exercise, onExerciseChange, onWorkoutLogged }) {
     const [bodyweight, setBodyweight] = useState(DEFAULT_BODYWEIGHT);
     const [sets, setSets] = useState(emptySets);
     const [submitting, setSubmitting] = useState(false);
-    const [submitError, setSubmitError] = useState(false);
-    const [lastRecovery, setLastRecovery] = useState(null);
+    const [submitError, setSubmitError] = useState(null);
+    // Field errors show only after the first submit attempt, then update live.
+    const [showErrors, setShowErrors] = useState(false);
+    // The last saved workout's lift and recovery estimate.
+    const [lastLogged, setLastLogged] = useState(null);
 
     const completeCount = sets.filter(isComplete).length;
     const volume = sessionVolume(sets);
+    const errors = workoutErrors(bodyweight, sets);
+    const shown = showErrors ? errors : { sets: [] };
+    const exerciseLabel = EXERCISES.find((e) => e.id === exercise)?.label.toLowerCase();
 
-    const addSet = () => setSets((prev) => [...prev, nextSet(prev)]);
+    const addSet = () => setSets((prev) => (prev.length >= LIMITS.maxSets ? prev : [...prev, nextSet(prev)]));
 
-    const removeSet = (index) =>
-        setSets((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)));
+    const removeSet = (index) => {
+        if (sets.length <= 1) return;
+        const removed = sets[index];
+        setSets((prev) => prev.filter((_, i) => i !== index));
+        if (!isComplete(removed)) return;
+        // Deleting is one tap on a small screen, so offer a way back.
+        const id = notifications.show({
+            message: (
+                <Group justify="space-between" wrap="nowrap">
+                    <Text size="sm">Set {index + 1} removed</Text>
+                    <Button
+                        size="compact-sm"
+                        variant="subtle"
+                        onClick={() => {
+                            setSets((prev) => [...prev.slice(0, index), removed, ...prev.slice(index)]);
+                            notifications.hide(id);
+                        }}
+                    >
+                        Undo
+                    </Button>
+                </Group>
+            ),
+        });
+    };
 
     const updateSet = (index, field, value) =>
         setSets((prev) => prev.map((s, i) => (i === index ? { ...s, [field]: value } : s)));
 
     const handleSubmit = async (event) => {
         event.preventDefault();
-        if (completeCount === 0) return;
+        // Mantine clamps number inputs on blur only, and Enter submits without a
+        // blur, so check the values against the API's limits here.
+        setShowErrors(true);
+        if (errors.hasErrors) return;
 
         setSubmitting(true);
-        setSubmitError(false);
+        setSubmitError(null);
         try {
             const result = await api.createWorkout(toWorkoutPayload(exercise, bodyweight, sets));
-            setLastRecovery(result.recovery);
+            setLastLogged({ exercise, recovery: result.recovery });
             setSets(emptySets());
+            setShowErrors(false);
             onWorkoutLogged?.(result);
         } catch (err) {
             console.error('Failed to log workout:', err);
-            setSubmitError(true);
+            setSubmitError(err.isRejected ? SUBMIT_ERRORS.rejected : SUBMIT_ERRORS.unreachable);
         } finally {
             setSubmitting(false);
         }
@@ -84,7 +131,7 @@ export default function WorkoutLogger({ onWorkoutLogged }) {
                             </Text>
                             <ExercisePicker
                                 value={exercise}
-                                onChange={setExercise}
+                                onChange={onExerciseChange}
                                 labelKey="label"
                                 fullWidth
                             />
@@ -92,12 +139,13 @@ export default function WorkoutLogger({ onWorkoutLogged }) {
                         <NumberInput
                             label="Bodyweight"
                             suffix=" lbs"
-                            min={50}
-                            max={700}
+                            min={LIMITS.bodyweight.min}
+                            max={LIMITS.bodyweight.max}
                             clampBehavior="blur"
                             allowNegative={false}
                             value={bodyweight}
                             onChange={setBodyweight}
+                            error={shown.bodyweight}
                         />
                     </SimpleGrid>
                 </Paper>
@@ -110,19 +158,32 @@ export default function WorkoutLogger({ onWorkoutLogged }) {
                                 {completeCount} of {sets.length} complete
                             </Badge>
                         </Group>
-                        <Button variant="light" size="xs" leftSection={<IconPlus size={14} />} onClick={addSet}>
+                        <Button
+                            variant="light"
+                            leftSection={<IconPlus size={16} />}
+                            onClick={addSet}
+                            disabled={sets.length >= LIMITS.maxSets}
+                        >
                             Add set
                         </Button>
                     </Group>
 
-                    <Table verticalSpacing={6} horizontalSpacing={6} withRowBorders={false} aria-label="Sets">
+                    {/* Fixed layout splits the width evenly between the three inputs, so a
+                        phone screen still fits "155" and the RIR value. */}
+                    <Table
+                        layout="fixed"
+                        verticalSpacing={6}
+                        horizontalSpacing={4}
+                        withRowBorders={false}
+                        aria-label="Sets"
+                    >
                         <Table.Thead>
                             <Table.Tr>
-                                <Table.Th w={40}>Set</Table.Th>
+                                <Table.Th w={36}>Set</Table.Th>
                                 <Table.Th>Weight (lbs)</Table.Th>
                                 <Table.Th>Reps</Table.Th>
                                 <Table.Th>RIR</Table.Th>
-                                <Table.Th w={40}>
+                                <Table.Th w={52}>
                                     <VisuallyHidden>Remove</VisuallyHidden>
                                 </Table.Th>
                             </Table.Tr>
@@ -141,35 +202,44 @@ export default function WorkoutLogger({ onWorkoutLogged }) {
                                         <Table.Td>
                                             <NumberInput
                                                 hideControls
+                                                size="md"
+                                                classNames={{ wrapper: classes.setInput }}
                                                 inputMode="decimal"
-                                                placeholder="135"
+                                                placeholder="lbs"
                                                 min={0}
-                                                max={1500}
+                                                max={LIMITS.weight.max}
                                                 clampBehavior="blur"
                                                 allowNegative={false}
                                                 aria-label={`Set ${n} weight`}
                                                 value={set.weight}
                                                 onChange={(v) => updateSet(idx, 'weight', v)}
+                                                error={shown.sets[idx]?.weight}
                                             />
                                         </Table.Td>
                                         <Table.Td>
                                             <NumberInput
                                                 hideControls
+                                                size="md"
+                                                classNames={{ wrapper: classes.setInput }}
                                                 inputMode="numeric"
-                                                placeholder="8"
-                                                min={1}
-                                                max={30}
+                                                placeholder="reps"
+                                                min={LIMITS.reps.min}
+                                                max={LIMITS.reps.max}
                                                 clampBehavior="blur"
                                                 allowDecimal={false}
                                                 allowNegative={false}
                                                 aria-label={`Set ${n} reps`}
                                                 value={set.reps}
                                                 onChange={(v) => updateSet(idx, 'reps', v)}
+                                                error={shown.sets[idx]?.reps}
                                             />
                                         </Table.Td>
                                         <Table.Td>
                                             <Select
                                                 data={RIR_OPTIONS}
+                                                size="md"
+                                                classNames={{ wrapper: classes.setInput }}
+                                                rightSectionWidth={26}
                                                 allowDeselect={false}
                                                 comboboxProps={{ withinPortal: true }}
                                                 aria-label={`Set ${n} reps in reserve`}
@@ -181,11 +251,12 @@ export default function WorkoutLogger({ onWorkoutLogged }) {
                                             <ActionIcon
                                                 variant="subtle"
                                                 color="gray"
+                                                size="xl"
                                                 aria-label={`Remove set ${n}`}
                                                 onClick={() => removeSet(idx)}
                                                 disabled={sets.length <= 1}
                                             >
-                                                <IconTrash size={16} />
+                                                <IconTrash size={18} />
                                             </ActionIcon>
                                         </Table.Td>
                                     </Table.Tr>
@@ -195,16 +266,23 @@ export default function WorkoutLogger({ onWorkoutLogged }) {
                     </Table>
                 </Paper>
 
-                {lastRecovery && (
+                {lastLogged?.exercise === exercise && (
                     <Alert
                         variant="light"
                         color="teal"
                         radius="lg"
-                        icon={<IconClockHour4 size={20} />}
-                        title={`Recovery: about ${lastRecovery.recovery_estimate}`}
+                        role="status"
+                        icon={<IconCircleCheck size={20} />}
+                        title="Workout logged"
                     >
-                        Estimated rest before your next session of this lift.
+                        Rest about {lastLogged.recovery.recovery_estimate} before your next {exerciseLabel} session.
                     </Alert>
+                )}
+
+                {showErrors && errors.form && (
+                    <Text size="sm" c="red" role="alert">
+                        {errors.form}
+                    </Text>
                 )}
 
                 {submitError && (
@@ -214,9 +292,9 @@ export default function WorkoutLogger({ onWorkoutLogged }) {
                         radius="lg"
                         role="alert"
                         icon={<IconAlertCircle size={20} />}
-                        title="The workout wasn't saved"
+                        title={submitError.title}
                     >
-                        Check that the API is running and try again.
+                        {submitError.body}
                     </Alert>
                 )}
 

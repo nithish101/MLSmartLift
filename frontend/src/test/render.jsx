@@ -1,23 +1,35 @@
+import { StrictMode, useState } from 'react';
 import { render as rtlRender } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { vi } from 'vitest';
-import { theme } from '../theme';
+import { cssVariablesResolver, theme } from '../theme';
 import demoData from '../demo/demoData.json';
 import { handleApiRequest } from '../demo/mockApi';
 
-export function render(ui) {
+// App renders its own <Notifications />; pages tested alone need one from the wrapper.
+export function render(ui, { withNotifications = true } = {}) {
     const user = userEvent.setup();
     const result = rtlRender(ui, {
         wrapper: ({ children }) => (
-            <MantineProvider theme={theme} defaultColorScheme="dark">
-                <Notifications />
-                {children}
-            </MantineProvider>
+            // StrictMode as in main.jsx, so effects run twice like they do in development.
+            <StrictMode>
+                <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="dark">
+                    {withNotifications && <Notifications />}
+                    {children}
+                </MantineProvider>
+            </StrictMode>
         ),
     });
     return { user, ...result };
+}
+
+// Renders a page with the selected lift held in state, as App does.
+export function WithLift({ page, initial = 'bench_press', ...props }) {
+    const [exercise, setExercise] = useState(initial);
+    const Page = page;
+    return <Page exercise={exercise} onExerciseChange={setExercise} {...props} />;
 }
 
 /**

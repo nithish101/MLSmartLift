@@ -10,13 +10,13 @@ import {
     UnstyledButton,
     useComputedColorScheme,
     useMantineColorScheme,
+    useMantineTheme,
 } from '@mantine/core';
 import { useDisclosure, useMediaQuery } from '@mantine/hooks';
-import { notifications } from '@mantine/notifications';
+import { Notifications } from '@mantine/notifications';
 import {
     IconBarbell,
     IconChartLine,
-    IconCheck,
     IconInfoCircle,
     IconMoon,
     IconSparkles,
@@ -26,6 +26,7 @@ import WorkoutLogger from './components/WorkoutLogger';
 import Dashboard from './components/Dashboard';
 import Recommendation from './components/Recommendation';
 import ModelExplainer from './components/ModelExplainer';
+import { DEFAULT_EXERCISE } from './exercises';
 import classes from './App.module.css';
 
 const TABS = [
@@ -34,8 +35,9 @@ const TABS = [
     { id: 'ai', label: 'AI Coach', icon: IconSparkles },
 ];
 
-// Matches Mantine's `md` breakpoint: below it the tabs move to a bottom bar.
-const DESKTOP_QUERY = '(min-width: 62em)';
+// Leaves room for the iPhone status bar when SmartLift runs from the home screen
+// (index.html sets viewport-fit=cover). Mantine already pads the footer.
+const HEADER_HEIGHT = 'calc(4rem + env(safe-area-inset-top, 0px))';
 
 function ColorSchemeToggle() {
     const { setColorScheme } = useMantineColorScheme();
@@ -46,7 +48,7 @@ function ColorSchemeToggle() {
         <Tooltip label={`Switch to ${next} mode`}>
             <ActionIcon
                 variant="default"
-                size="lg"
+                size="xl"
                 aria-label={`Switch to ${next} mode`}
                 onClick={() => setColorScheme(next)}
             >
@@ -58,31 +60,28 @@ function ColorSchemeToggle() {
 
 export default function App() {
     const [activeTab, setActiveTab] = useState('dashboard');
-    const [refreshKey, setRefreshKey] = useState(0);
+    // One lift for the whole app, so logging squats and then opening the
+    // AI Coach shows the squat recommendation.
+    const [exercise, setExercise] = useState(DEFAULT_EXERCISE);
     const [explainerOpen, explainer] = useDisclosure(false);
-    const isDesktop = useMediaQuery(DESKTOP_QUERY, true, { getInitialValueInEffect: false });
-
-    const handleWorkoutLogged = (result) => {
-        notifications.show({
-            title: 'Workout logged',
-            message: `Recovery: about ${result.recovery.recovery_estimate} before your next session.`,
-            color: 'teal',
-            icon: <IconCheck size={18} />,
-        });
-        // Remount the data pages so they fetch the new session.
-        setRefreshKey((k) => k + 1);
-    };
+    const theme = useMantineTheme();
+    // Below the md breakpoint the tabs move to a bottom bar.
+    const isDesktop = useMediaQuery(`(min-width: ${theme.breakpoints.md})`, true, {
+        getInitialValueInEffect: false,
+    });
 
     const goToLog = () => setActiveTab('log');
-
+    const page = { exercise, onExerciseChange: setExercise };
 
     return (
         <AppShell
-            header={{ height: 64 }}
+            header={{ height: HEADER_HEIGHT }}
             footer={{ height: 68, collapsed: isDesktop }}
             padding="md"
         >
-            <AppShell.Header>
+            <Notifications position="top-right" className={classes.notifications} />
+
+            <AppShell.Header className={classes.header}>
                 <Container size="lg" h="100%">
                     <Group h="100%" justify="space-between" wrap="nowrap">
                         <Group gap="xs" wrap="nowrap">
@@ -112,6 +111,7 @@ export default function App() {
                             <ColorSchemeToggle />
                             <Button
                                 variant="default"
+                                size="md"
                                 leftSection={<IconInfoCircle size={16} />}
                                 onClick={explainer.open}
                                 visibleFrom="sm"
@@ -120,7 +120,7 @@ export default function App() {
                             </Button>
                             <ActionIcon
                                 variant="default"
-                                size="lg"
+                                size="xl"
                                 aria-label="How it works"
                                 onClick={explainer.open}
                                 hiddenFrom="sm"
@@ -134,13 +134,16 @@ export default function App() {
 
             <AppShell.Main>
                 <Container size="lg" py="md">
-                    {activeTab === 'log' && <WorkoutLogger onWorkoutLogged={handleWorkoutLogged} />}
-                    {activeTab === 'dashboard' && <Dashboard key={refreshKey} onLogWorkout={goToLog} />}
-                    {activeTab === 'ai' && <Recommendation key={refreshKey} />}
+                    {/* Pages mount when shown, so each visit fetches fresh data. */}
+                    {activeTab === 'log' && <WorkoutLogger {...page} />}
+                    {activeTab === 'dashboard' && <Dashboard {...page} onLogWorkout={goToLog} />}
+                    {activeTab === 'ai' && <Recommendation {...page} />}
                 </Container>
             </AppShell.Main>
 
-            <AppShell.Footer className={classes.footer}>
+            {/* hiddenFrom also takes the bar out of the tab order on desktop;
+                collapsed alone only slides it off-screen. */}
+            <AppShell.Footer hiddenFrom="md">
                 <nav className={classes.bottomNav} aria-label="Sections">
                     {TABS.map((tab) => {
                         const active = activeTab === tab.id;

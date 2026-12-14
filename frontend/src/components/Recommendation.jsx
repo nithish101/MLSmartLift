@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
     Alert,
     Badge,
@@ -12,7 +11,7 @@ import {
     ThemeIcon,
     Title,
 } from '@mantine/core';
-import { BarChart } from '@mantine/charts';
+import { BarChart } from './LazyChart';
 import { IconAlertTriangle, IconBulb, IconInfoCircle, IconSparkles } from '@tabler/icons-react';
 import { api } from '../api';
 import { useExerciseData } from '../hooks/useExerciseData';
@@ -20,7 +19,8 @@ import { confidenceColor, predictionAccuracy } from '../lib/accuracy';
 import { formatShortDate } from '../lib/format';
 import ExercisePicker from './ExercisePicker';
 import PageHeader from './PageHeader';
-import { LoadError, PageSkeleton, Panel } from './StatusMessage';
+import Panel from './Panel';
+import { LoadError, PageSkeleton } from './StatusMessage';
 
 const loadCoach = (exercise) =>
     Promise.all([
@@ -35,14 +35,13 @@ const ALERT_STYLES = {
     tip: { label: 'Tip', color: 'teal', icon: IconBulb },
 };
 
-export default function Recommendation() {
-    const [exercise, setExercise] = useState('bench_press');
+export default function Recommendation({ exercise, onExerciseChange }) {
     const { data, error, loading, reload } = useExerciseData(exercise, loadCoach);
 
     return (
         <Stack gap="lg">
             <PageHeader title="AI Coach" description="What to lift next session, and how well the model has called it so far.">
-                <ExercisePicker value={exercise} onChange={setExercise} />
+                <ExercisePicker value={exercise} onChange={onExerciseChange} />
             </PageHeader>
 
             {loading && <PageSkeleton label="Generating recommendation" />}
@@ -57,7 +56,7 @@ function NextWorkout({ rec }) {
     const color = confidenceColor(rec.confidence);
 
     return (
-        <Paper p="lg" aria-labelledby="next-workout">
+        <Paper p="lg" component="section" aria-labelledby="next-workout">
             <Group gap="xs" mb="sm">
                 <ThemeIcon variant="light" size="md" radius="md">
                     <IconSparkles size={16} />
@@ -164,7 +163,7 @@ function PredictedVsActual({ rows }) {
                             { name: 'actual_reps', label: 'Actual', color: 'signal.5' },
                         ]}
                         withLegend
-                        legendProps={{ verticalAlign: 'top', height: 36 }}
+                        legendProps={{ verticalAlign: 'top', height: 36, itemSorter: null }}
                         gridAxis="x"
                         tickLine="none"
                         maxBarWidth={14}

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
     Badge,
     Button,
@@ -11,7 +10,7 @@ import {
     Text,
     Title,
 } from '@mantine/core';
-import { BarChart, LineChart } from '@mantine/charts';
+import { BarChart, LineChart } from './LazyChart';
 import {
     IconArrowDownRight,
     IconArrowUpRight,
@@ -28,21 +27,21 @@ import { volumeBand } from '../lib/volume';
 import ExercisePicker from './ExercisePicker';
 import PageHeader from './PageHeader';
 import StatCard from './StatCard';
-import { LoadError, PageSkeleton, Panel } from './StatusMessage';
+import Panel from './Panel';
+import { LoadError, PageSkeleton } from './StatusMessage';
 
 const loadDashboard = (exercise) =>
     Promise.all([api.getProgress(exercise), api.getVolumeScore(exercise)]).then(
         ([progress, volume]) => ({ progress, volume }),
     );
 
-export default function Dashboard({ onLogWorkout }) {
-    const [exercise, setExercise] = useState('bench_press');
+export default function Dashboard({ exercise, onExerciseChange, onLogWorkout }) {
     const { data, error, loading, reload } = useExerciseData(exercise, loadDashboard);
 
     return (
         <Stack gap="lg">
             <PageHeader title="Progress" description="Estimated one-rep max and weekly training volume.">
-                <ExercisePicker value={exercise} onChange={setExercise} />
+                <ExercisePicker value={exercise} onChange={onExerciseChange} />
             </PageHeader>
 
             {loading && <PageSkeleton label="Loading dashboard" />}
@@ -79,7 +78,9 @@ function DashboardBody({ progress, volume, onLogWorkout }) {
     }
 
     const { latest, change, best, sessions } = summarizeProgress(progress);
-    const up = change >= 0;
+    // Pick the sign from the rounded value, so a 0.3 lb dip reads "+0", not a red "−0".
+    const roundedChange = Math.round(change);
+    const up = roundedChange >= 0;
     const band = volumeBand(volume.current_score);
 
     const chartData = progress.map((p) => ({ ...p, day: formatShortDate(p.date) }));
@@ -91,7 +92,7 @@ function DashboardBody({ progress, volume, onLogWorkout }) {
                 <StatCard label="Est. 1RM" value={Math.round(latest)} unit="lbs" icon={IconTrophy} />
                 <StatCard
                     label="Change"
-                    value={`${up ? '+' : '−'}${Math.abs(Math.round(change))}`}
+                    value={`${up ? '+' : '−'}${Math.abs(roundedChange)}`}
                     unit="lbs"
                     icon={up ? IconArrowUpRight : IconArrowDownRight}
                     color={up ? 'teal' : 'red'}
@@ -106,10 +107,14 @@ function DashboardBody({ progress, volume, onLogWorkout }) {
                     unit="/ 100"
                     icon={IconFlame}
                     color={band.color}
-                />
+                >
+                    <Text size="xs" c={band.color} fw={600} mt={6}>
+                        {band.label}
+                    </Text>
+                </StatCard>
                 <StatCard label="Sessions" value={sessions} icon={IconCalendarStats} color="gray">
                     <Text size="xs" c="dimmed" mt={6}>
-                        best e1RM {Math.round(best)} lbs
+                        best 1RM {Math.round(best)} lbs
                     </Text>
                 </StatCard>
             </SimpleGrid>

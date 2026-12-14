@@ -1,4 +1,4 @@
-import { Alert, Button, Grid, Paper, SimpleGrid, Skeleton, Stack } from '@mantine/core';
+import { Alert, Button, Grid, SimpleGrid, Skeleton, Stack } from '@mantine/core';
 import { IconPlugConnectedX, IconRefresh } from '@tabler/icons-react';
 
 // Placeholder in the shape of a page: a row of stat cards and two panels.
@@ -29,10 +29,10 @@ export function LoadError({ onRetry }) {
             variant="light"
             radius="lg"
             icon={<IconPlugConnectedX size={20} />}
-            title="Couldn't reach the SmartLift API"
+            title="Couldn't load your training data"
         >
             <Stack gap="sm" align="flex-start">
-                Check that the backend is running on port 8000, then try again.
+                SmartLift isn't responding. Check your connection, then try again.
                 {onRetry && (
                     <Button
                         size="xs"
@@ -46,13 +46,5 @@ export function LoadError({ onRetry }) {
                 )}
             </Stack>
         </Alert>
-    );
-}
-
-export function Panel({ children, ...props }) {
-    return (
-        <Paper p="lg" h="100%" {...props}>
-            {children}
-        </Paper>
     );
 }
